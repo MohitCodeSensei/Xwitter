@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
           where: {
             conversationId: p.conversationId,
             senderId: { not: userId },
-            createdAt: { gt: p.lastReadAt },
+            ...(p.lastReadAt ? { createdAt: { gt: p.lastReadAt } } : {}),
           },
         })
 

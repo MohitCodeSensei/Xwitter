@@ -24,6 +24,8 @@ yarn-error.log*
 .env*.local
 prisma/dev.db
 prisma/dev.db-*
+prisma/template.db
+prisma/template.db-*
 
 # Vercel
 .vercel
