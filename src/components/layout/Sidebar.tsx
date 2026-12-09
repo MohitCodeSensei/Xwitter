@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/utils'
+import { fetchUnreadCounts } from '@/lib/unread-counts'
 
 const menuItems = [
   { href: '/', label: 'Home', icon: Home, key: 'home' },
@@ -58,25 +59,23 @@ export function Sidebar({
   React.useEffect(() => {
     if (!user?.id) return
     let active = true
-    const fetchStats = () => {
+    const fetchStats = (force = false) => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      fetch('/api/sidebar', { cache: 'no-store' })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (active && data) {
-            setUnreadNotifications(data.unreadNotifications ?? 0)
-            setUnreadMessages(data.unreadMessages ?? 0)
-          }
-        })
-        .catch(() => {})
+      fetchUnreadCounts(force).then((data) => {
+        if (active && data) {
+          setUnreadNotifications(data.unreadNotifications)
+          setUnreadMessages(data.unreadMessages)
+        }
+      })
     }
-    fetchStats()
-    const timer = setInterval(fetchStats, 5000)
-    window.addEventListener('xwitter:refresh', fetchStats)
+    const onRefresh = () => fetchStats(true)
+    fetchStats(false)
+    const timer = setInterval(() => fetchStats(false), 5000)
+    window.addEventListener('xwitter:refresh', onRefresh)
     return () => {
       active = false
       clearInterval(timer)
-      window.removeEventListener('xwitter:refresh', fetchStats)
+      window.removeEventListener('xwitter:refresh', onRefresh)
     }
   }, [user?.id])
 

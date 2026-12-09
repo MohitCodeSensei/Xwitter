@@ -8,7 +8,7 @@ const sendMessageSchema = z.object({
 })
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -19,41 +19,72 @@ export async function GET(
     }
 
     const { id } = await params
+    const afterParam = new URL(request.url).searchParams.get('after')
+    const afterDate = afterParam ? new Date(afterParam) : null
+    const hasValidAfter = Boolean(afterDate && !Number.isNaN(afterDate.getTime()))
 
-    const participant = await prisma.conversationParticipant.findUnique({
-      where: { conversationId_userId: { conversationId: id, userId } },
-    })
+    const [participant, rawMessages] = await Promise.all([
+      prisma.conversationParticipant.findUnique({
+        where: { conversationId_userId: { conversationId: id, userId } },
+        select: { id: true, lastReadAt: true },
+      }),
+      hasValidAfter && afterDate
+        ? prisma.directMessage.findMany({
+            where: { conversationId: id, createdAt: { gt: afterDate } },
+            include: {
+              sender: {
+                select: { id: true, username: true, displayName: true, avatarUrl: true },
+              },
+            },
+            orderBy: { createdAt: 'asc' },
+            take: 100,
+          })
+        : prisma.directMessage.findMany({
+            where: { conversationId: id },
+            include: {
+              sender: {
+                select: { id: true, username: true, displayName: true, avatarUrl: true },
+              },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 100,
+          }),
+    ])
+
     if (!participant) {
       return NextResponse.json({ error: 'Conversation not found' }, { status: 404 })
     }
 
-    await prisma.$transaction([
-      prisma.conversationParticipant.update({
-        where: { id: participant.id },
-        data: { lastReadAt: new Date() },
-      }),
-      prisma.notification.updateMany({
-        where: {
-          userId,
-          type: 'message',
-          entityId: id,
-          read: false,
-        },
-        data: { read: true },
-      }),
-    ])
+    const messages = hasValidAfter ? rawMessages : [...rawMessages].reverse()
 
-    const messages = await prisma.directMessage.findMany({
-      where: { conversationId: id },
-      include: {
-        sender: {
-          select: { id: true, username: true, displayName: true, avatarUrl: true },
-        },
-      },
-      orderBy: { createdAt: 'asc' },
-    })
+    // Only write lastReadAt / clear notifications when there are actually unread incoming messages
+    // or on initial thread open without lastReadAt set (avoids write transactions on idle 3.5s polls)
+    const hasIncomingUnread = messages.some(
+      (m) => m.senderId !== userId && (!participant.lastReadAt || m.createdAt > participant.lastReadAt)
+    )
+    let clearedUnread = false
+    if (hasIncomingUnread || (!hasValidAfter && !participant.lastReadAt)) {
+      const [, notifResult] = await prisma.$transaction([
+        prisma.conversationParticipant.update({
+          where: { id: participant.id },
+          data: { lastReadAt: new Date() },
+        }),
+        prisma.notification.updateMany({
+          where: {
+            userId,
+            type: 'message',
+            entityId: id,
+            read: false,
+          },
+          data: { read: true },
+        }),
+      ])
+      clearedUnread = hasIncomingUnread || notifResult.count > 0
+    }
 
     return NextResponse.json({
+      incremental: hasValidAfter,
+      clearedUnread,
       messages: messages.map((m) => ({
         id: m.id,
         content: m.content,
@@ -80,20 +111,22 @@ export async function POST(
     }
 
     const { id } = await params
-    const participant = await prisma.conversationParticipant.findUnique({
-      where: { conversationId_userId: { conversationId: id, userId } },
-    })
+    const [participants, body] = await Promise.all([
+      prisma.conversationParticipant.findMany({
+        where: { conversationId: id },
+        select: { id: true, userId: true },
+      }),
+      request.json(),
+    ])
+
+    const participant = participants.find((p) => p.userId === userId)
     if (!participant) {
       return NextResponse.json({ error: 'Conversation not found' }, { status: 404 })
     }
 
-    const body = await request.json()
     const { content } = sendMessageSchema.parse(body)
-
-    const otherParticipants = await prisma.conversationParticipant.findMany({
-      where: { conversationId: id, userId: { not: userId } },
-      select: { userId: true },
-    })
+    const otherUserIds = participants.filter((p) => p.userId !== userId).map((p) => p.userId)
+    const now = new Date()
 
     const [created] = await prisma.$transaction([
       prisma.directMessage.create({
@@ -104,23 +137,25 @@ export async function POST(
       }),
       prisma.conversation.update({
         where: { id },
-        data: { updatedAt: new Date() },
+        data: { updatedAt: now },
       }),
       prisma.conversationParticipant.update({
         where: { id: participant.id },
-        data: { lastReadAt: new Date() },
+        data: { lastReadAt: now },
       }),
-      ...otherParticipants.map((op) =>
-        prisma.notification.create({
-          data: {
-            userId: op.userId,
-            type: 'message',
-            actorId: userId,
-            entityId: id,
-            entityType: 'conversation',
-          },
-        })
-      ),
+      ...(otherUserIds.length > 0
+        ? [
+            prisma.notification.createMany({
+              data: otherUserIds.map((recipientId) => ({
+                userId: recipientId,
+                type: 'message',
+                actorId: userId,
+                entityId: id,
+                entityType: 'conversation',
+              })),
+            }),
+          ]
+        : []),
     ])
 
     return NextResponse.json(

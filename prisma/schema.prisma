@@ -318,6 +318,7 @@ model Notification {
 
   @@index([userId, read])
   @@index([userId, createdAt])
+  @@index([userId, type, entityId, read])
   @@index([actorId])
 }
 
@@ -396,6 +397,7 @@ model DirectMessage {
   sender         User         @relation("MessagesSent", fields: [senderId], references: [id], onDelete: Cascade)
 
   @@index([conversationId])
+  @@index([conversationId, createdAt])
   @@index([senderId])
   @@index([createdAt])
 }

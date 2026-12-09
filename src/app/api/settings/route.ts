@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { getFeedAlgorithm } from '@/lib/feed-algorithm'
+import { toSafeSessionAvatarUrl } from '@/lib/avatar'
+import { Prisma } from '@/generated/prisma'
 import { z } from 'zod'
 
 const updateSettingsSchema = z.object({
@@ -77,31 +79,27 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: true, message: 'Timeline LRU cache cleared' })
     }
 
-    const current = await prisma.user.findUnique({ where: { id: userId } })
-    if (!current) {
-      return NextResponse.json({ error: 'User not found' }, { status: 404 })
-    }
-
-    let currentPrefs: Record<string, unknown> = {}
-    try {
-      currentPrefs = JSON.parse(current.preferences || '{}')
-    } catch {
-      currentPrefs = {}
-    }
-
-    if (data.username && data.username.toLowerCase() !== current.username) {
-      const taken = await prisma.user.findUnique({
-        where: { username: data.username.toLowerCase() },
+    const needsPrefsMerge = data.preferences !== undefined || data.action === 'upgrade-pro'
+    let nextPrefs: Record<string, unknown> | undefined
+    if (needsPrefsMerge) {
+      const current = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { preferences: true },
       })
-      if (taken) {
-        return NextResponse.json({ error: 'Username is already taken' }, { status: 400 })
+      if (!current) {
+        return NextResponse.json({ error: 'User not found' }, { status: 404 })
       }
-    }
-
-    const nextPrefs = {
-      ...currentPrefs,
-      ...(data.preferences || {}),
-      ...(data.action === 'upgrade-pro' ? { plan: 'pro' } : {}),
+      let currentPrefs: Record<string, unknown> = {}
+      try {
+        currentPrefs = JSON.parse(current.preferences || '{}')
+      } catch {
+        currentPrefs = {}
+      }
+      nextPrefs = {
+        ...currentPrefs,
+        ...(data.preferences || {}),
+        ...(data.action === 'upgrade-pro' ? { plan: 'pro' } : {}),
+      }
     }
 
     const updated = await prisma.user.update({
@@ -117,7 +115,7 @@ export async function PATCH(request: NextRequest) {
         ...(data.action === 'request-verification' || data.action === 'upgrade-pro'
           ? { isVerified: true }
           : {}),
-        preferences: JSON.stringify(nextPrefs),
+        ...(nextPrefs !== undefined ? { preferences: JSON.stringify(nextPrefs) } : {}),
       },
       select: {
         id: true,
@@ -130,14 +128,23 @@ export async function PATCH(request: NextRequest) {
         avatarUrl: true,
         isVerified: true,
         isPrivate: true,
-        preferences: true,
+        ...(needsPrefsMerge ? { preferences: true } : {}),
       },
     })
 
+    const sessionAvatarUrl = toSafeSessionAvatarUrl(updated.id, updated.avatarUrl)
+
     return NextResponse.json({
-      user: { ...updated, preferences: nextPrefs },
+      user: {
+        ...updated,
+        ...(nextPrefs !== undefined ? { preferences: nextPrefs } : {}),
+      },
+      sessionAvatarUrl,
     })
   } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return NextResponse.json({ error: 'Username is already taken' }, { status: 400 })
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: error.issues[0]?.message || 'Invalid input' },

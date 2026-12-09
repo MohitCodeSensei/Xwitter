@@ -23,7 +23,7 @@ import {
   Send,
   X,
 } from 'lucide-react'
-import { formatRelativeTime, formatCount, cn } from '@/lib/utils'
+import { formatRelativeTime, formatCount, cn, MAX_POST_LENGTH, STANDARD_POST_PREVIEW_LENGTH } from '@/lib/utils'
 import { Button } from '@/components/ui/Button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/Avatar'
 import {
@@ -158,6 +158,7 @@ export function Post({
   const [isEditing, setIsEditing] = React.useState(false)
   const [editText, setEditText] = React.useState(tweet.content)
   const [savingEdit, setSavingEdit] = React.useState(false)
+  const [isExpanded, setIsExpanded] = React.useState(false)
   const [busyAction, setBusyAction] = React.useState<string | null>(null)
   const [mountNow] = React.useState(() => Date.now())
 
@@ -318,7 +319,7 @@ export function Post({
 
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!editText.trim() || editText.length > 280) return
+    if (!editText.trim() || editText.length > MAX_POST_LENGTH) return
     setSavingEdit(true)
     try {
       const res = await fetch(`/api/tweets/${tweet.id}`, {
@@ -367,7 +368,7 @@ export function Post({
 
   const handleReplySubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!requireAuth() || !replyText.trim() || replyText.length > 280) return
+    if (!requireAuth() || !replyText.trim() || replyText.length > MAX_POST_LENGTH) return
     setReplySending(true)
     try {
       const res = await fetch(`/api/tweets/${tweet.id}/reply`, {
@@ -515,28 +516,61 @@ export function Post({
               <textarea
                 value={editText}
                 onChange={(e) => setEditText(e.target.value)}
-                rows={3}
-                maxLength={280}
+                rows={4}
+                maxLength={MAX_POST_LENGTH}
                 className="w-full border-2 border-black bg-white p-2.5 text-sm font-medium text-black shadow-[2px_2px_0_0_#000] focus:outline-none focus:bg-[#fffbe6]"
               />
-              <div className="flex items-center justify-end gap-2">
-                <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditing(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  size="sm"
-                  isLoading={savingEdit}
-                  disabled={!editText.trim()}
-                >
-                  Save
-                </Button>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-mono font-bold text-black/60">
+                  {editText.length.toLocaleString()} / {MAX_POST_LENGTH.toLocaleString()}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditing(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    size="sm"
+                    isLoading={savingEdit}
+                    disabled={!editText.trim() || editText.length > MAX_POST_LENGTH}
+                  >
+                    Save
+                  </Button>
+                </div>
               </div>
             </form>
           ) : (
             <div className="mt-1.5 text-[15px] leading-relaxed text-black whitespace-pre-wrap break-words">
-              {renderSafeContent(content)}
+              {content.length > STANDARD_POST_PREVIEW_LENGTH && !isExpanded ? (
+                <>
+                  {renderSafeContent(`${content.slice(0, STANDARD_POST_PREVIEW_LENGTH).trimEnd()}...`)}
+                  <div className="mt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsExpanded(true)}
+                      className="text-xs font-head font-bold bg-[#ffdb33] border-2 border-black px-2 py-0.5 shadow-[2px_2px_0_0_#000] hover:bg-[#fae583] cursor-pointer"
+                    >
+                      Show more
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {renderSafeContent(content)}
+                  {content.length > STANDARD_POST_PREVIEW_LENGTH && (
+                    <div className="mt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setIsExpanded(false)}
+                        className="text-xs font-head font-bold bg-[#fbfaf5] border-2 border-black px-2 py-0.5 shadow-[2px_2px_0_0_#000] hover:bg-[#fae583] cursor-pointer"
+                      >
+                        Show less
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           )}
 
@@ -843,7 +877,7 @@ export function Post({
                     type="text"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    maxLength={280}
+                    maxLength={MAX_POST_LENGTH}
                     placeholder={`Comment on @${tweet.authorUsername}'s post...`}
                     className="flex-1 bg-white border-2 border-black px-3 py-1.5 text-sm font-medium shadow-[2px_2px_0_0_#000] focus:outline-none focus:bg-[#fffbe6]"
                   />

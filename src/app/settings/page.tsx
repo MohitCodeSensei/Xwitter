@@ -86,6 +86,14 @@ export default function SettingsPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
   const [deleting, setDeleting] = React.useState(false)
   const avatarInputRef = React.useRef<HTMLInputElement>(null)
+  const savedAccountRef = React.useRef<{
+    displayName: string
+    username: string
+    bio: string
+    location: string
+    website: string
+    avatarUrl: string | null
+  } | null>(null)
 
   React.useEffect(() => {
     async function load() {
@@ -93,13 +101,28 @@ export default function SettingsPage() {
         const res = await fetch('/api/settings', { cache: 'no-store' })
         if (res.ok) {
           const { user } = await res.json()
-          setDisplayName(user.displayName || '')
-          setUsername(user.username || '')
+          const nextDisplayName = user.displayName || ''
+          const nextUsername = user.username || ''
+          const nextBio = user.bio || ''
+          const nextLocation = user.location || ''
+          const nextWebsite = user.website || ''
+          const nextAvatarUrl = user.avatarUrl || null
+
+          setDisplayName(nextDisplayName)
+          setUsername(nextUsername)
           setEmail(user.email || '')
-          setBio(user.bio || '')
-          setLocation(user.location || '')
-          setWebsite(user.website || '')
-          setAvatarUrl(user.avatarUrl || null)
+          setBio(nextBio)
+          setLocation(nextLocation)
+          setWebsite(nextWebsite)
+          setAvatarUrl(nextAvatarUrl)
+          savedAccountRef.current = {
+            displayName: nextDisplayName,
+            username: nextUsername,
+            bio: nextBio,
+            location: nextLocation,
+            website: nextWebsite,
+            avatarUrl: nextAvatarUrl,
+          }
           setIsVerified(Boolean(user.isVerified))
           setIsPrivate(Boolean(user.isPrivate))
           const p = user.preferences || {}
@@ -143,28 +166,47 @@ export default function SettingsPage() {
 
   const handleSaveAccount = async (e: React.FormEvent) => {
     e.preventDefault()
+    const prev = savedAccountRef.current
+    const payload: Record<string, unknown> = {}
+    if (!prev || displayName !== prev.displayName) payload.displayName = displayName
+    if (!prev || username.toLowerCase() !== prev.username.toLowerCase()) payload.username = username
+    if (!prev || bio !== prev.bio) payload.bio = bio
+    if (!prev || location !== prev.location) payload.location = location
+    if (!prev || website !== prev.website) payload.website = website
+    if (!prev || avatarUrl !== prev.avatarUrl) payload.avatarUrl = avatarUrl
+
+    if (Object.keys(payload).length === 0) {
+      toast('Profile is already up to date', 'info')
+      return
+    }
+
     setSaving(true)
     try {
       const res = await fetch('/api/settings', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          displayName,
-          username,
-          bio,
-          location,
-          website,
-          avatarUrl,
-        }),
+        body: JSON.stringify(payload),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Failed to save changes')
-      await update({
-        displayName: data.user.displayName,
-        username: data.user.username,
-        avatarUrl: data.user.avatarUrl,
-        isVerified: data.user.isVerified,
-      })
+
+      savedAccountRef.current = {
+        displayName: data.user.displayName || '',
+        username: data.user.username || '',
+        bio: data.user.bio || '',
+        location: data.user.location || '',
+        website: data.user.website || '',
+        avatarUrl: data.user.avatarUrl || null,
+      }
+
+      const sessionDelta: Record<string, unknown> = {}
+      if (payload.displayName !== undefined) sessionDelta.displayName = data.user.displayName
+      if (payload.username !== undefined) sessionDelta.username = data.user.username
+      if (payload.avatarUrl !== undefined) sessionDelta.avatarUrl = data.sessionAvatarUrl ?? null
+      if (Object.keys(sessionDelta).length > 0) {
+        void update(sessionDelta)
+      }
+
       toast('Account settings saved', 'success')
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Save failed', 'error')
@@ -176,17 +218,55 @@ export default function SettingsPage() {
   const handleAvatarChange = (files: FileList | null) => {
     const file = files?.[0]
     if (!file) return
-    if (!file.type.startsWith('image/') || file.size > 2 * 1024 * 1024) {
-      toast('Please select an image under 2MB', 'error')
+    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+      toast('Please select an image under 5MB', 'error')
       return
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setAvatarUrl(reader.result)
+
+    if (file.type === 'image/gif') {
+      if (file.size > 512 * 1024) {
+        toast('Animated GIF avatars must be under 512KB', 'error')
+        return
+      }
+      const reader = new FileReader()
+      reader.onload = () => {
+        if (typeof reader.result === 'string') setAvatarUrl(reader.result)
+      }
+      reader.readAsDataURL(file)
+      return
+    }
+
+    const objectUrl = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      try {
+        const maxDim = 256
+        const scale = Math.min(1, maxDim / Math.max(img.width || maxDim, img.height || maxDim))
+        const width = Math.max(1, Math.round(img.width * scale))
+        const height = Math.max(1, Math.round(img.height * scale))
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext('2d')
+        if (!ctx) throw new Error('Canvas unavailable')
+        ctx.drawImage(img, 0, 0, width, height)
+        const webp = canvas.toDataURL('image/webp', 0.82)
+        setAvatarUrl(webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.85))
+      } catch {
+        const reader = new FileReader()
+        reader.onload = () => {
+          if (typeof reader.result === 'string') setAvatarUrl(reader.result)
+        }
+        reader.readAsDataURL(file)
+      } finally {
+        URL.revokeObjectURL(objectUrl)
       }
     }
-    reader.readAsDataURL(file)
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl)
+      toast('Could not read selected image', 'error')
+    }
+    img.src = objectUrl
   }
 
   const handleRequestVerification = async () => {

@@ -3,10 +3,11 @@ import { auth } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { serializeTweet } from '@/lib/tweet-serializer'
 import { getFeedAlgorithm } from '@/lib/feed-algorithm'
+import { MAX_POST_LENGTH } from '@/lib/utils'
 import { z } from 'zod'
 
 const updateSchema = z.object({
-  content: z.string().trim().min(1).max(280),
+  content: z.string().trim().min(1).max(MAX_POST_LENGTH),
 })
 
 export async function GET(

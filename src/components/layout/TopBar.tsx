@@ -19,6 +19,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/Avatar'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
+import { fetchUnreadCounts } from '@/lib/unread-counts'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -40,30 +41,28 @@ export function TopBar({ onOpenMobileMenu }: { onOpenMobileMenu?: () => void }) 
   React.useEffect(() => {
     if (status !== 'authenticated') return
     let active = true
-    const loadUnread = () => {
+    const loadUnread = (force = false) => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      fetch('/api/sidebar', { cache: 'no-store' })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (!active || !data) return
-          const nextNotif = data.unreadNotifications ?? 0
-          const nextMsgs = data.unreadMessages ?? 0
-          setUnreadCount(nextNotif)
-          setUnreadMessages(nextMsgs)
-          if (prevUnreadMsgsRef.current !== null && nextMsgs > prevUnreadMsgsRef.current) {
-            toast(`New direct message received (${nextMsgs} unread)`, 'info')
-          }
-          prevUnreadMsgsRef.current = nextMsgs
-        })
-        .catch(() => {})
+      fetchUnreadCounts(force).then((data) => {
+        if (!active || !data) return
+        const nextNotif = data.unreadNotifications
+        const nextMsgs = data.unreadMessages
+        setUnreadCount(nextNotif)
+        setUnreadMessages(nextMsgs)
+        if (prevUnreadMsgsRef.current !== null && nextMsgs > prevUnreadMsgsRef.current) {
+          toast(`New direct message received (${nextMsgs} unread)`, 'info')
+        }
+        prevUnreadMsgsRef.current = nextMsgs
+      })
     }
-    loadUnread()
-    const timer = setInterval(loadUnread, 5000)
-    window.addEventListener('xwitter:refresh', loadUnread)
+    const onRefresh = () => loadUnread(true)
+    loadUnread(false)
+    const timer = setInterval(() => loadUnread(false), 5000)
+    window.addEventListener('xwitter:refresh', onRefresh)
     return () => {
       active = false
       clearInterval(timer)
-      window.removeEventListener('xwitter:refresh', loadUnread)
+      window.removeEventListener('xwitter:refresh', onRefresh)
     }
   }, [status, toast])
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import prisma from '@/lib/prisma'
+import { getUnreadCountsByConversation } from '@/lib/unread-messages'
 import { z } from 'zod'
 
 const startConversationSchema = z.object({
@@ -37,83 +38,79 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const q = (new URL(request.url).searchParams.get('q') || '').trim().replace(/^@/, '').toLowerCase()
+    const { searchParams } = new URL(request.url)
+    const q = (searchParams.get('q') || '').trim().replace(/^@/, '').toLowerCase()
+    const includeUsers = searchParams.get('includeUsers') === '1' || q.length > 0
 
-    const participations = await prisma.conversationParticipant.findMany({
-      where: { userId },
-      include: {
-        conversation: {
-          include: {
-            participants: {
-              include: {
-                user: {
-                  select: {
-                    id: true,
-                    username: true,
-                    displayName: true,
-                    avatarUrl: true,
-                    isVerified: true,
+    const [participations, unreadMap, availableUsers] = await Promise.all([
+      prisma.conversationParticipant.findMany({
+        where: { userId },
+        include: {
+          conversation: {
+            include: {
+              participants: {
+                include: {
+                  user: {
+                    select: {
+                      id: true,
+                      username: true,
+                      displayName: true,
+                      avatarUrl: true,
+                      isVerified: true,
+                    },
                   },
                 },
               },
-            },
-            messages: {
-              orderBy: { createdAt: 'desc' },
-              take: 1,
+              messages: {
+                orderBy: { createdAt: 'desc' },
+                take: 1,
+              },
             },
           },
         },
-      },
-      orderBy: { conversation: { updatedAt: 'desc' } },
-    })
+        orderBy: { conversation: { updatedAt: 'desc' } },
+      }),
+      getUnreadCountsByConversation(userId),
+      includeUsers
+        ? prisma.user.findMany({
+            where: {
+              id: { not: userId },
+              ...(q
+                ? {
+                    OR: [
+                      { username: { contains: q, mode: 'insensitive' } },
+                      { displayName: { contains: q, mode: 'insensitive' } },
+                    ],
+                  }
+                : {}),
+            },
+            select: { id: true, username: true, displayName: true, avatarUrl: true, isVerified: true },
+            orderBy: { joinedAt: 'desc' },
+            take: 30,
+          })
+        : Promise.resolve([]),
+    ])
 
-    const conversations = await Promise.all(
-      participations.map(async (p) => {
-        const otherParticipants = p.conversation.participants
-          .filter((cp) => cp.userId !== userId)
-          .map((cp) => cp.user)
+    const conversations = participations.map((p) => {
+      const otherParticipants = p.conversation.participants
+        .filter((cp) => cp.userId !== userId)
+        .map((cp) => cp.user)
 
-        const unreadCount = await prisma.directMessage.count({
-          where: {
-            conversationId: p.conversationId,
-            senderId: { not: userId },
-            ...(p.lastReadAt ? { createdAt: { gt: p.lastReadAt } } : {}),
-          },
-        })
-
-        const lastMsg = p.conversation.messages[0] || null
-        return {
-          id: p.conversationId,
-          participants: otherParticipants,
-          lastMessage: lastMsg
-            ? {
-                id: lastMsg.id,
-                content: lastMsg.content,
-                senderId: lastMsg.senderId,
-                createdAt: lastMsg.createdAt.toISOString(),
-              }
-            : null,
-          unread: unreadCount,
-          updatedAt: p.conversation.updatedAt.toISOString(),
-        }
-      })
-    )
-
-    const availableUsers = await prisma.user.findMany({
-      where: {
-        id: { not: userId },
-        ...(q
+      const lastMsg = p.conversation.messages[0] || null
+      return {
+        id: p.conversationId,
+        participants: otherParticipants,
+        lastMessage: lastMsg
           ? {
-              OR: [
-                { username: { contains: q, mode: 'insensitive' } },
-                { displayName: { contains: q, mode: 'insensitive' } },
-              ],
+              id: lastMsg.id,
+              content: lastMsg.content,
+              senderId: lastMsg.senderId,
+              createdAt: lastMsg.createdAt.toISOString(),
             }
-          : {}),
-      },
-      select: { id: true, username: true, displayName: true, avatarUrl: true, isVerified: true },
-      orderBy: { joinedAt: 'desc' },
-      take: 30,
+          : null,
+        unread: unreadMap.get(p.conversationId) ?? 0,
+        updatedAt: p.conversation.updatedAt.toISOString(),
+      }
     })
 
     return NextResponse.json({ conversations, availableUsers })

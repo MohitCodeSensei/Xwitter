@@ -1,4 +1,5 @@
 import type { NextAuthConfig } from 'next-auth'
+import { toSafeSessionAvatarUrl } from './avatar'
 
 export const authConfig: NextAuthConfig = {
   providers: [],
@@ -8,13 +9,18 @@ export const authConfig: NextAuthConfig = {
         token.id = user.id
         token.username = user.username
         token.displayName = user.displayName
-        token.avatarUrl = user.avatarUrl
+        token.avatarUrl = user.id ? toSafeSessionAvatarUrl(user.id, user.avatarUrl) : null
         token.isVerified = user.isVerified
       }
       if (trigger === 'update' && session) {
         if (typeof session.username === 'string') token.username = session.username
         if (typeof session.displayName === 'string') token.displayName = session.displayName
-        if (session.avatarUrl !== undefined) token.avatarUrl = session.avatarUrl
+        if (session.avatarUrl !== undefined) {
+          token.avatarUrl =
+            typeof token.id === 'string'
+              ? toSafeSessionAvatarUrl(token.id, session.avatarUrl)
+              : null
+        }
         if (typeof session.isVerified === 'boolean') token.isVerified = session.isVerified
       }
       return token

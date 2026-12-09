@@ -59,13 +59,21 @@ async function getUserProfile(rawUsername: string, currentUserId?: string) {
   return { user, isFollowing, isFollowedBy }
 }
 
-async function getUserTweets(
-  userId: string,
-  type: 'tweets' | 'replies' | 'media' | 'likes',
-  currentUserId?: string
-) {
-  if (type === 'likes') {
-    const likes = await prisma.like.findMany({
+async function getUserActivity(userId: string, currentUserId?: string) {
+  const [authoredRaw, likesRaw] = await Promise.all([
+    prisma.tweet.findMany({
+      where: { authorId: userId },
+      include: {
+        author: { select: { id: true, username: true, displayName: true, avatarUrl: true, isVerified: true } },
+        likes: currentUserId ? { where: { userId: currentUserId }, select: { id: true } } : false,
+        retweets: currentUserId ? { where: { userId: currentUserId }, select: { id: true } } : false,
+        bookmarks: currentUserId ? { where: { userId: currentUserId }, select: { id: true } } : false,
+        _count: { select: { likes: true, retweets: true, replies: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 60,
+    }),
+    prisma.like.findMany({
       where: { userId },
       include: {
         tweet: {
@@ -80,29 +88,16 @@ async function getUserTweets(
       },
       orderBy: { createdAt: 'desc' },
       take: 25,
-    })
-    return likes.map((l) => serializeTweet(l.tweet))
+    }),
+  ])
+
+  const serializedAuthored = authoredRaw.map(serializeTweet)
+  return {
+    tweets: serializedAuthored.filter((t) => !t.isReply).slice(0, 25),
+    replies: serializedAuthored.filter((t) => t.isReply).slice(0, 25),
+    media: serializedAuthored.filter((t) => t.mediaUrls.length > 0).slice(0, 25),
+    likes: likesRaw.map((l) => serializeTweet(l.tweet)),
   }
-
-  const where: any = { authorId: userId }
-  if (type === 'replies') where.isReply = true
-  else if (type === 'media') where.mediaUrls = { not: '[]' }
-  else where.isReply = false
-
-  const tweets = await prisma.tweet.findMany({
-    where,
-    include: {
-      author: { select: { id: true, username: true, displayName: true, avatarUrl: true, isVerified: true } },
-      likes: currentUserId ? { where: { userId: currentUserId }, select: { id: true } } : false,
-      retweets: currentUserId ? { where: { userId: currentUserId }, select: { id: true } } : false,
-      bookmarks: currentUserId ? { where: { userId: currentUserId }, select: { id: true } } : false,
-      _count: { select: { likes: true, retweets: true, replies: true } },
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 25,
-  })
-
-  return tweets.map(serializeTweet)
 }
 
 export async function generateMetadata({ params }: ProfilePageProps): Promise<Metadata> {
@@ -126,12 +121,7 @@ export default async function ProfilePage({ params, searchParams }: ProfilePageP
   const { user, isFollowing, isFollowedBy } = profile
   const isOwnProfile = currentUserId === user.id
 
-  const [tweets, replies, media, likes] = await Promise.all([
-    getUserTweets(user.id, 'tweets', currentUserId),
-    getUserTweets(user.id, 'replies', currentUserId),
-    getUserTweets(user.id, 'media', currentUserId),
-    getUserTweets(user.id, 'likes', currentUserId),
-  ])
+  const { tweets, replies, media, likes } = await getUserActivity(user.id, currentUserId)
 
   return (
     <MainLayout showLeftSidebar={true} showRightSidebar={true}>

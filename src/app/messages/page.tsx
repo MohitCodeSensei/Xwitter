@@ -56,22 +56,28 @@ export default function MessagesPage({ initialConversationId }: { initialConvers
   const [messages, setMessages] = React.useState<DirectMsg[]>([])
   const [searchTerm, setSearchTerm] = React.useState('')
   const [messageInput, setMessageInput] = React.useState('')
-  const [sending, setSending] = React.useState(false)
   const [loadingConvos, setLoadingConvos] = React.useState(true)
   const [loadingMsgs, setLoadingMsgs] = React.useState(false)
   const [newChatOpen, setNewChatOpen] = React.useState(false)
   const [recipientInput, setRecipientInput] = React.useState('')
   const handledInviteRef = React.useRef(false)
+  const lastSyncedAtRef = React.useRef<string | null>(null)
+  const messagesEndRef = React.useRef<HTMLDivElement>(null)
 
-  const loadConversations = React.useCallback(async (userFilter = '') => {
+  const loadConversations = React.useCallback(async (userFilter = '', includeUsers = false) => {
     if (status !== 'authenticated') return
     try {
-      const qs = userFilter ? `?q=${encodeURIComponent(userFilter)}` : ''
+      const params = new URLSearchParams()
+      if (userFilter) params.set('q', userFilter)
+      if (includeUsers) params.set('includeUsers', '1')
+      const qs = params.toString() ? `?${params.toString()}` : ''
       const res = await fetch(`/api/messages${qs}`, { cache: 'no-store' })
       if (res.ok) {
         const data = await res.json()
         setConversations(data.conversations || [])
-        setAvailableUsers(data.availableUsers || [])
+        if (includeUsers || userFilter) {
+          setAvailableUsers(data.availableUsers || [])
+        }
         setActiveId((prev) => {
           if (prev) return prev
           if (initialConversationId) return initialConversationId
@@ -129,40 +135,72 @@ export default function MessagesPage({ initialConversationId }: { initialConvers
       })
   }, [status, loadConversations, toast])
 
-  // Load messages for selected thread
+  // Load messages for selected thread (incremental delta polling after first load)
   React.useEffect(() => {
     if (!activeId || status !== 'authenticated') return
     let active = true
-    const fetchThread = () => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      fetch(`/api/messages/${activeId}`, { cache: 'no-store' })
+    lastSyncedAtRef.current = null
+
+    const fetchThread = (initial = false) => {
+      if (!initial && typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      const after = !initial ? lastSyncedAtRef.current : null
+      const url = after
+        ? `/api/messages/${activeId}?after=${encodeURIComponent(after)}`
+        : `/api/messages/${activeId}`
+
+      fetch(url, { cache: 'no-store' })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (!active || !data) return
-          setMessages(data.messages || [])
+          const incoming: DirectMsg[] = data.messages || []
+          if (incoming.length > 0) {
+            const latestCreatedAt = incoming[incoming.length - 1].createdAt
+            lastSyncedAtRef.current = latestCreatedAt
+          }
+
+          if (data.incremental) {
+            if (incoming.length > 0) {
+              setMessages((prev) => {
+                const seen = new Set(prev.map((m) => m.id))
+                const fresh = incoming.filter((m) => !seen.has(m.id))
+                return fresh.length > 0 ? [...prev, ...fresh] : prev
+              })
+            }
+          } else {
+            setMessages(incoming)
+          }
+
           setConversations((prev) =>
             prev.map((c) => (c.id === activeId ? { ...c, unread: 0 } : c))
           )
-          window.dispatchEvent(new CustomEvent('xwitter:refresh'))
+          if (data.clearedUnread) {
+            window.dispatchEvent(new CustomEvent('xwitter:refresh'))
+          }
         })
         .finally(() => {
           if (active) setLoadingMsgs(false)
         })
     }
-    fetchThread()
-    const msgTimer = setInterval(fetchThread, 3500)
+
+    fetchThread(true)
+    const msgTimer = setInterval(() => fetchThread(false), 3500)
     return () => {
       active = false
       clearInterval(msgTimer)
     }
   }, [activeId, status])
 
+  // Auto-scroll to newest message
+  React.useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+  }, [messages.length])
+
   // Poll conversation list for unread badges & new threads
   React.useEffect(() => {
     if (status !== 'authenticated') return
     const convoTimer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      loadConversations()
+      loadConversations('', false)
     }, 5000)
     return () => clearInterval(convoTimer)
   }, [status, loadConversations])
@@ -171,28 +209,67 @@ export default function MessagesPage({ initialConversationId }: { initialConvers
   React.useEffect(() => {
     if (!newChatOpen || status !== 'authenticated') return
     const t = setTimeout(() => {
-      loadConversations(recipientInput.trim())
+      loadConversations(recipientInput.trim(), true)
     }, 200)
     return () => clearTimeout(t)
   }, [newChatOpen, recipientInput, status, loadConversations])
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!activeId || !messageInput.trim() || sending) return
-    setSending(true)
+    const trimmed = messageInput.trim()
+    if (!activeId || !trimmed || !session?.user?.id) return
+
+    const targetId = activeId
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    const nowIso = new Date().toISOString()
+    const optimisticMsg: DirectMsg = {
+      id: tempId,
+      content: trimmed,
+      senderId: session.user.id,
+      sender: {
+        id: session.user.id,
+        username: session.user.username,
+        displayName: session.user.displayName,
+        avatarUrl: session.user.avatarUrl,
+      },
+      createdAt: nowIso,
+    }
+
+    setMessageInput('')
+    setMessages((prev) => [...prev, optimisticMsg])
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === targetId
+          ? {
+              ...c,
+              lastMessage: {
+                id: tempId,
+                content: trimmed,
+                senderId: session.user.id,
+                createdAt: nowIso,
+              },
+              updatedAt: nowIso,
+            }
+          : c
+      )
+    )
+
     try {
-      const res = await fetch(`/api/messages/${activeId}`, {
+      const res = await fetch(`/api/messages/${targetId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: messageInput.trim() }),
+        body: JSON.stringify({ content: trimmed }),
       })
       if (!res.ok) throw new Error('Failed to send')
       const created: DirectMsg = await res.json()
-      setMessages((prev) => [...prev, created])
-      setMessageInput('')
+      lastSyncedAtRef.current = created.createdAt
+      setMessages((prev) => {
+        const withoutDupes = prev.filter((m) => m.id !== created.id)
+        return withoutDupes.map((m) => (m.id === tempId ? created : m))
+      })
       setConversations((prev) =>
         prev.map((c) =>
-          c.id === activeId
+          c.id === targetId
             ? {
                 ...c,
                 lastMessage: {
@@ -206,11 +283,10 @@ export default function MessagesPage({ initialConversationId }: { initialConvers
             : c
         )
       )
-      window.dispatchEvent(new CustomEvent('xwitter:refresh'))
     } catch {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId))
+      setMessageInput((curr) => curr || trimmed)
       toast('Could not send message', 'error')
-    } finally {
-      setSending(false)
     }
   }
 
@@ -322,7 +398,9 @@ export default function MessagesPage({ initialConversationId }: { initialConvers
                     key={conv.id}
                     type="button"
                     onClick={() => {
+                      if (conv.id === activeId) return
                       setLoadingMsgs(true)
+                      setMessages([])
                       setActiveId(conv.id)
                     }}
                     className={cn(
@@ -415,23 +493,26 @@ export default function MessagesPage({ initialConversationId }: { initialConvers
                 ) : (
                   messages.map((m) => {
                     const isMine = m.senderId === session?.user?.id
+                    const isOptimistic = m.id.startsWith('temp-')
                     return (
                       <div key={m.id} className={cn('flex', isMine ? 'justify-end' : 'justify-start')}>
                         <div
                           className={cn(
                             'max-w-[75%] border-2 border-black px-4 py-2.5 text-sm shadow-[2px_2px_0_0_#000]',
-                            isMine ? 'bg-[#ffdb33] text-black' : 'bg-white text-black'
+                            isMine ? 'bg-[#ffdb33] text-black' : 'bg-white text-black',
+                            isOptimistic && 'opacity-80'
                           )}
                         >
                           <p className="whitespace-pre-wrap break-words">{m.content}</p>
                           <p className="text-[10px] mt-1 font-mono text-neutral-600 text-right">
-                            {formatRelativeTime(m.createdAt)}
+                            {isOptimistic ? 'Sending...' : formatRelativeTime(m.createdAt)}
                           </p>
                         </div>
                       </div>
                     )
                   })
                 )}
+                <div ref={messagesEndRef} />
               </div>
 
               <form onSubmit={handleSend} className="p-3 bg-white border-t-2 border-black flex gap-2">
@@ -442,7 +523,7 @@ export default function MessagesPage({ initialConversationId }: { initialConvers
                   placeholder={`Message @${peer.username}...`}
                   className="flex-1 rounded border-2 border-black px-4 py-2 text-sm bg-white focus:outline-none focus:bg-[#fffbe6]"
                 />
-                <Button type="submit" variant="primary" disabled={!messageInput.trim()} isLoading={sending}>
+                <Button type="submit" variant="primary" disabled={!messageInput.trim()}>
                   <Send className="h-4 w-4" />
                   <span>Send</span>
                 </Button>

@@ -1,24 +1,35 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { SocialGraph } from '@/lib/data-structures'
+import { getTotalUnreadMessages } from '@/lib/unread-messages'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await auth()
     const userId = session?.user?.id
+    const mode = new URL(request.url).searchParams.get('mode')
 
-    // Trending hashtags from real DB (ordered by tweetCount)
-    const hashtags = await prisma.hashtag.findMany({
-      orderBy: [{ tweetCount: 'desc' }, { createdAt: 'desc' }],
-      take: 10,
-      select: { tag: true, tweetCount: true },
-    })
+    if (mode === 'counts') {
+      if (!userId) {
+        return NextResponse.json({ unreadNotifications: 0, unreadMessages: 0 })
+      }
+      const [unreadNotifications, unreadMessages] = await Promise.all([
+        prisma.notification.count({ where: { userId, read: false } }),
+        getTotalUnreadMessages(userId),
+      ])
+      return NextResponse.json({ unreadNotifications, unreadMessages })
+    }
 
-    // Build real SocialGraph from DB follows for BFS "Who to follow"
-    const [allUsers, allFollows] = await Promise.all([
+    // Trending hashtags and SocialGraph inputs fetched in parallel
+    const [hashtags, allUsers, allFollows] = await Promise.all([
+      prisma.hashtag.findMany({
+        orderBy: [{ tweetCount: 'desc' }, { createdAt: 'desc' }],
+        take: 10,
+        select: { tag: true, tweetCount: true },
+      }),
       prisma.user.findMany({
         select: {
           id: true,
@@ -122,30 +133,14 @@ export async function GET() {
     let unreadNotifications = 0
     let unreadMessages = 0
     if (userId) {
-      const [followingCount, followersCount, likesCount, unread, participations] = await Promise.all([
+      const [followingCount, followersCount, likesCount, unread, totalUnreadMsgs] = await Promise.all([
         prisma.follow.count({ where: { followerId: userId } }),
         prisma.follow.count({ where: { followingId: userId } }),
         prisma.like.count({ where: { userId } }),
         prisma.notification.count({ where: { userId, read: false } }),
-        prisma.conversationParticipant.findMany({
-          where: { userId },
-          select: { conversationId: true, lastReadAt: true },
-        }),
+        getTotalUnreadMessages(userId),
       ])
-      if (participations.length > 0) {
-        const unreadPerConvo = await Promise.all(
-          participations.map((p) =>
-            prisma.directMessage.count({
-              where: {
-                conversationId: p.conversationId,
-                senderId: { not: userId },
-                ...(p.lastReadAt ? { createdAt: { gt: p.lastReadAt } } : {}),
-              },
-            })
-          )
-        )
-        unreadMessages = unreadPerConvo.reduce((acc, n) => acc + n, 0)
-      }
+      unreadMessages = totalUnreadMsgs
       userStats = { followingCount, followersCount, likesCount }
       unreadNotifications = unread
     }

@@ -3,6 +3,7 @@ import CredentialsProvider from 'next-auth/providers/credentials'
 import bcrypt from 'bcryptjs'
 import prisma from './prisma'
 import { authConfig } from './auth.config'
+import { toSafeSessionAvatarUrl } from './avatar'
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -46,7 +47,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           username: user.username,
           email: user.email,
           displayName: user.displayName,
-          avatarUrl: user.avatarUrl,
+          avatarUrl: toSafeSessionAvatarUrl(user.id, user.avatarUrl),
           isVerified: user.isVerified,
         }
       },

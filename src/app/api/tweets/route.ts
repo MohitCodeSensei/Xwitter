@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { getFeedAlgorithm } from '@/lib/feed-algorithm'
 import { serializeTweet } from '@/lib/tweet-serializer'
+import { MAX_POST_LENGTH } from '@/lib/utils'
 import { z } from 'zod'
 
 export const dynamic = 'force-dynamic'
@@ -18,7 +19,11 @@ const mediaUrlSchema = z
   )
 
 const createTweetSchema = z.object({
-  content: z.string().trim().min(1, 'Post cannot be empty').max(280, 'Post cannot exceed 280 characters'),
+  content: z
+    .string()
+    .trim()
+    .min(1, 'Post cannot be empty')
+    .max(MAX_POST_LENGTH, `Post cannot exceed ${MAX_POST_LENGTH.toLocaleString()} characters`),
   mediaUrls: z.array(mediaUrlSchema).max(4).optional(),
   parentId: z.string().optional(),
   replyVisibility: z.enum(['everyone', 'following', 'mentioned']).optional(),

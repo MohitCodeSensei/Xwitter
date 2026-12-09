@@ -1,6 +1,10 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 
+/** Matches X.com's long-form post limit (25,000 characters; standard preview folds after 280). */
+export const MAX_POST_LENGTH = 25_000
+export const STANDARD_POST_PREVIEW_LENGTH = 280
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }

@@ -35,7 +35,7 @@ import { Card, CardContent } from '@/components/ui/Card'
 import { Separator } from '@/components/ui/Separator'
 import { Badge } from '@/components/ui/Badge'
 import { useToast } from '@/components/ui/Toast'
-import { cn } from '@/lib/utils'
+import { cn, MAX_POST_LENGTH } from '@/lib/utils'
 import type { PostTweet } from './Post'
 
 const QUICK_EMOJIS = ['🚀', '🔥', '💡', '⚡', '🎯', '🧠', '✨', '📊', '💻', '👍']
@@ -87,7 +87,7 @@ export function Compose({ initialText = '', replyTo, onClose, onSuccess }: Compo
   const textareaRef = React.useRef<HTMLTextAreaElement>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
 
-  const maxChars = 280
+  const maxChars = MAX_POST_LENGTH
   const isReply = !!replyTo
   const finalContentPreview = React.useMemo(() => {
     let text = content
@@ -262,7 +262,8 @@ export function Compose({ initialText = '', replyTo, onClose, onSuccess }: Compo
             onChange={(e) => setContent(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={isReply ? `Reply to @${replyTo?.username}...` : "What's happening? Use #hashtags or @mentions"}
-            className="w-full min-h-[120px] max-h-[300px] resize-none border-0 bg-transparent text-base font-medium text-black placeholder:text-black/40 focus:outline-none leading-relaxed"
+            maxLength={maxChars}
+            className="w-full min-h-[120px] max-h-[360px] resize-y border-0 bg-transparent text-base font-medium text-black placeholder:text-black/40 focus:outline-none leading-relaxed"
             aria-label={isReply ? `Reply to @${replyTo?.username}` : 'Compose new post'}
             spellCheck
           />
@@ -485,7 +486,7 @@ export function Compose({ initialText = '', replyTo, onClose, onSuccess }: Compo
               charCount > maxChars ? 'text-[#e63946]' : charCount > maxChars * 0.85 ? 'text-black bg-[#ffdb33] px-1.5 border border-black' : 'text-black/60'
             )}
           >
-            {charCount} / {maxChars}
+            {charCount.toLocaleString()} / {maxChars.toLocaleString()}
           </div>
           <Button type="submit" variant="primary" size="default" disabled={!canPost} isLoading={isPosting}>
             <Send className="h-4 w-4" />
@@ -526,7 +527,7 @@ export function InlineCompose({ onPostCreated }: { onPostCreated?: (tweet: PostT
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!content.trim() || content.length > 280 || posting) return
+    if (!content.trim() || content.length > MAX_POST_LENGTH || posting) return
     setPosting(true)
     try {
       const formData = new FormData()
@@ -576,9 +577,9 @@ export function InlineCompose({ onPostCreated }: { onPostCreated?: (tweet: PostT
                 }
               }}
               placeholder="What's happening? Use #hashtags or @mentions..."
-              className="w-full bg-transparent border-0 resize-none text-base font-medium text-black placeholder:text-black/40 focus:outline-none min-h-[48px] max-h-[180px]"
-              rows={expanded ? 3 : 2}
-              maxLength={280}
+              className="w-full bg-transparent border-0 resize-y text-base font-medium text-black placeholder:text-black/40 focus:outline-none min-h-[48px] max-h-[320px]"
+              rows={expanded ? 4 : 2}
+              maxLength={MAX_POST_LENGTH}
             />
 
             {mediaPreviews.length > 0 && (
@@ -663,14 +664,14 @@ export function InlineCompose({ onPostCreated }: { onPostCreated?: (tweet: PostT
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className={cn('text-xs font-mono font-bold tabular-nums', content.length > 260 ? 'bg-[#ffdb33] px-1 border border-black text-black' : 'text-black/60')}>
-                    {content.length}/280
+                  <span className={cn('text-xs font-mono font-bold tabular-nums', content.length > MAX_POST_LENGTH * 0.9 ? 'bg-[#ffdb33] px-1 border border-black text-black' : 'text-black/60')}>
+                    {content.length.toLocaleString()}/{MAX_POST_LENGTH.toLocaleString()}
                   </span>
                   <Button
                     type="submit"
                     variant="primary"
                     size="sm"
-                    disabled={!content.trim() || content.length > 280}
+                    disabled={!content.trim() || content.length > MAX_POST_LENGTH}
                     isLoading={posting}
                   >
                     Post
