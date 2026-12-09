@@ -1,0 +1,16 @@
+{
+  "name": "Xwitter — DataStructureX",
+  "short_name": "Xwitter",
+  "description": "NeoBrutalist social media platform showcasing real production data structures.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fbfaf5",
+  "theme_color": "#ffdb33",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { auth } from '@/lib/auth'
+import prisma from '@/lib/prisma'
+import { InvertedIndex } from '@/lib/data-structures'
+import { serializeTweet } from '@/lib/tweet-serializer'
+
+export const dynamic = 'force-dynamic'
+
+export async function GET(request: NextRequest) {
+  try {
+    const session = await auth()
+    const userId = session?.user?.id
+    const { searchParams } = new URL(request.url)
+    const query = (searchParams.get('q') || '').trim()
+
+    if (!query) {
+      const [hashtags, users] = await Promise.all([
+        prisma.hashtag.findMany({ orderBy: { tweetCount: 'desc' }, take: 10 }),
+        prisma.user.findMany({
+          orderBy: { followersCount: 'desc' },
+          take: 8,
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            bio: true,
+            avatarUrl: true,
+            isVerified: true,
+            followersCount: true,
+          },
+        }),
+      ])
+      return NextResponse.json({ tweets: [], users, hashtags, queryTerms: [] })
+    }
+
+    // Build Inverted Index over DB tweets for BM25 ranking
+    const allTweets = await prisma.tweet.findMany({
+      include: {
+        author: {
+          select: { id: true, username: true, displayName: true, avatarUrl: true, isVerified: true },
+        },
+        likes: userId ? { where: { userId }, select: { id: true } } : false,
+        retweets: userId ? { where: { userId }, select: { id: true } } : false,
+        bookmarks: userId ? { where: { userId }, select: { id: true } } : false,
+        _count: { select: { likes: true, retweets: true, replies: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 300,
+    })
+
+    const index = new InvertedIndex()
+    const tweetMap = new Map(allTweets.map((t) => [t.id, t]))
+    for (const t of allTweets) {
+      index.addDocument(t.id, `${t.content} @${t.author.username} ${t.author.displayName}`)
+    }
+
+    const bm25Results = index.search(query, 30)
+    const cleanHandle = query.replace(/^[@#]+/, '').toLowerCase()
+    const lowerQ = query.toLowerCase().replace(/^#/, '')
+
+    // Fallback substring match if query has punctuation/partial words not matched by exact token
+    const matchedIds = new Set(bm25Results.map((r) => r.docId))
+    const bm25Tweets = bm25Results
+      .map((r) => {
+        const t = tweetMap.get(r.docId)
+        if (!t) return null
+        return {
+          ...serializeTweet(t),
+          bm25Score: Number(r.score.toFixed(4)),
+          matchedTerms: r.matchedTerms,
+        }
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+
+    const fallbackTweets = allTweets
+      .filter((t) => !matchedIds.has(t.id) && t.content.toLowerCase().includes(lowerQ))
+      .map((t) => ({
+        ...serializeTweet(t),
+        bm25Score: 0.1,
+        matchedTerms: [lowerQ],
+      }))
+
+    const [users, hashtags] = await Promise.all([
+      prisma.user.findMany({
+        where: {
+          OR: [
+            { username: { contains: cleanHandle } },
+            { displayName: { contains: cleanHandle } },
+            { bio: { contains: query } },
+          ],
+        },
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          bio: true,
+          avatarUrl: true,
+          isVerified: true,
+          followersCount: true,
+        },
+        take: 15,
+      }),
+      prisma.hashtag.findMany({
+        where: { tag: { contains: cleanHandle } },
+        orderBy: { tweetCount: 'desc' },
+        take: 15,
+      }),
+    ])
+
+    const followingSet = new Set(
+      userId
+        ? (
+            await prisma.follow.findMany({
+              where: { followerId: userId, followingId: { in: users.map((u) => u.id) } },
+              select: { followingId: true },
+            })
+          ).map((f) => f.followingId)
+        : []
+    )
+
+    return NextResponse.json({
+      tweets: [...bm25Tweets, ...fallbackTweets],
+      users: users.map((u) => ({ ...u, isFollowing: followingSet.has(u.id) })),
+      hashtags,
+      indexStats: index.getStats(),
+    })
+  } catch (error) {
+    console.error('Search API error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}

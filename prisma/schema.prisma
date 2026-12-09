@@ -1,0 +1,482 @@
+// DataStructureX - Prisma Schema
+// Models designed to showcase real data structures used in X.com
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// CORE MODELS
+// ============================================
+
+model User {
+  id            String    @id @default(cuid())
+  username      String    @unique
+  email         String    @unique
+  passwordHash  String
+  displayName   String
+  bio           String?
+  avatarUrl     String?
+  bannerUrl     String?
+  location      String?
+  website       String?
+  birthDate     DateTime?
+  joinedAt      DateTime  @default(now())
+  isVerified    Boolean   @default(false)
+  isPrivate     Boolean   @default(false)
+  followersCount Int      @default(0)
+  followingCount Int      @default(0)
+  tweetsCount   Int       @default(0)
+  likesCount    Int       @default(0)
+  preferences   String    @default("{}")
+
+  // Relations
+  tweets        Tweet[]
+  likes         Like[]
+  retweets      Retweet[]
+  replies       Reply[]       @relation("UserReplies")
+  bookmarks     Bookmark[]
+  followers     Follow[]      @relation("Following")
+  following     Follow[]      @relation("Follower")
+  notifications Notification[]
+  sessions      Session[]
+  spaces        Space[]       @relation("SpaceHost")
+  spaceParticipants SpaceParticipant[]
+  lists         List[]
+  listMembers   ListMember[]
+  communities   Community[]   @relation("CommunityCreator")
+  communityMembers CommunityMember[]
+  trendingScores TrendingScore[]
+  quoteTweets   QuoteTweet[]  @relation("UserQuoteTweets")
+  mentions      Mention[]     @relation("UserMentions")
+  conversationParticipants ConversationParticipant[]
+  messagesSent  DirectMessage[] @relation("MessagesSent")
+
+  @@index([username])
+  @@index([email])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+}
+
+model Tweet {
+  id            String   @id @default(cuid())
+  content       String
+  mediaUrls     String   @default("[]") // JSON array
+  authorId      String
+  parentId      String?
+  conversationId String
+  replyCount    Int      @default(0)
+  retweetCount  Int      @default(0)
+  likeCount     Int      @default(0)
+  quoteCount    Int      @default(0)
+  viewCount     Int      @default(0)
+  bookmarkCount Int      @default(0)
+  isReply       Boolean  @default(false)
+  isRetweet     Boolean  @default(false)
+  isQuote       Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  author        User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent        Tweet?   @relation("TweetReplies", fields: [parentId], references: [id])
+  replies       Tweet[]  @relation("TweetReplies")
+  replyEntities Reply[]  @relation("TweetReplyEntities")
+  likes         Like[]
+  retweets      Retweet[]
+  quotes        QuoteTweet[] @relation("OriginalTweet")
+  quoteTweets   QuoteTweet[] @relation("QuoteTweet")
+  bookmarks     Bookmark[]
+  mentions      Mention[]
+  hashtags      Hashtag[] @relation("TweetHashtags")
+  topics        Topic[]   @relation("TweetTopics")
+
+  @@index([authorId])
+  @@index([conversationId])
+  @@index([parentId])
+  @@index([createdAt])
+  @@index([isReply])
+}
+
+model Like {
+  id        String   @id @default(cuid())
+  userId    String
+  tweetId   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tweet     Tweet    @relation(fields: [tweetId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tweetId])
+  @@index([userId])
+  @@index([tweetId])
+  @@index([createdAt])
+}
+
+model Retweet {
+  id        String   @id @default(cuid())
+  userId    String
+  tweetId   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tweet     Tweet    @relation(fields: [tweetId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tweetId])
+  @@index([userId])
+  @@index([tweetId])
+  @@index([createdAt])
+}
+
+model QuoteTweet {
+  id        String   @id @default(cuid())
+  userId    String
+  tweetId   String
+  quoteId   String
+  createdAt DateTime @default(now())
+  user      User     @relation("UserQuoteTweets", fields: [userId], references: [id], onDelete: Cascade)
+  tweet     Tweet    @relation("OriginalTweet", fields: [tweetId], references: [id], onDelete: Cascade)
+  quote     Tweet    @relation("QuoteTweet", fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tweetId])
+  @@index([userId])
+  @@index([tweetId])
+  @@index([quoteId])
+}
+
+model Reply {
+  id        String   @id @default(cuid())
+  userId    String
+  tweetId   String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation("UserReplies", fields: [userId], references: [id], onDelete: Cascade)
+  tweet     Tweet    @relation("TweetReplyEntities", fields: [tweetId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tweetId])
+  @@index([createdAt])
+}
+
+model Bookmark {
+  id        String   @id @default(cuid())
+  userId    String
+  tweetId   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tweet     Tweet    @relation(fields: [tweetId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tweetId])
+  @@index([userId])
+  @@index([tweetId])
+}
+
+// ============================================
+// SOCIAL GRAPH - Adjacency List for Follows
+// Used for: "Who to Follow", Mutual Followers, BFS suggestions
+// ============================================
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+  follower    User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+  @@index([createdAt])
+}
+
+// ============================================
+// MENTIONS & HASHTAGS - Inverted Index
+// Used for: Search, Notifications, Trending
+// ============================================
+
+model Mention {
+  id        String   @id @default(cuid())
+  tweetId   String
+  userId    String
+  startIdx  Int
+  endIdx    Int
+  tweet     Tweet    @relation(fields: [tweetId], references: [id], onDelete: Cascade)
+  user      User     @relation("UserMentions", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tweetId])
+  @@index([userId])
+}
+
+model Hashtag {
+  id        String   @id @default(cuid())
+  tag       String   @unique
+  tweetCount Int     @default(0)
+  createdAt DateTime @default(now())
+  tweets    Tweet[]  @relation("TweetHashtags")
+
+  @@index([tag])
+  @@index([tweetCount])
+}
+
+model Topic {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  tweetCount Int     @default(0)
+  tweets    Tweet[]  @relation("TweetTopics")
+
+  @@index([name])
+}
+
+// ============================================
+// TRENDING - Count-Min Sketch / HyperLogLog simulation
+// Used for: Real-time trending topics, hashtags
+// ============================================
+
+model TrendingScore {
+  id          String   @id @default(cuid())
+  entityType  String   // "hashtag" | "topic" | "tweet" | "user"
+  entityId    String
+  score       Float    @default(0)
+  windowStart DateTime
+  windowEnd   DateTime
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([entityType, entityId, windowStart])
+  @@index([entityType, score])
+  @@index([windowStart, windowEnd])
+}
+
+// ============================================
+// SEARCH - Inverted Index (simulated)
+// Used for: Full-text search, BM25 ranking
+// ============================================
+
+model SearchIndex {
+  id        String   @id @default(cuid())
+  term      String
+  entityType String  // "tweet" | "user" | "hashtag"
+  entityId  String
+  frequency Int      @default(1)
+  positions String   // JSON array of positions
+  weight    Float    @default(1.0) // BM25 weight
+
+  @@unique([term, entityType, entityId])
+  @@index([term])
+  @@index([entityType, entityId])
+}
+
+// ============================================
+// CACHING - LRU Cache simulation
+// Used for: Feed cache, User profile cache, Trending cache
+// ============================================
+
+model CacheEntry {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String   // JSON serialized
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  accessedAt DateTime @default(now())
+  hitCount  Int      @default(0)
+
+  @@index([expiresAt])
+  @@index([accessedAt])
+}
+
+// ============================================
+// NOTIFICATIONS
+// ============================================
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String   // "like" | "retweet" | "reply" | "follow" | "mention" | "quote"
+  actorId   String
+  entityId  String   // tweetId, userId, etc.
+  entityType String  // "tweet" | "user"
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@index([userId, createdAt])
+  @@index([actorId])
+}
+
+// ============================================
+// SPACES (Audio Rooms)
+// ============================================
+
+model Space {
+  id          String   @id @default(cuid())
+  title       String
+  hostId      String
+  state       String   @default("scheduled") // scheduled, live, ended
+  scheduledAt DateTime?
+  startedAt   DateTime?
+  endedAt     DateTime?
+  participantCount Int @default(0)
+  listenerCount   Int @default(0)
+  createdAt   DateTime @default(now())
+  host        User     @relation("SpaceHost", fields: [hostId], references: [id], onDelete: Cascade)
+  participants SpaceParticipant[]
+
+  @@index([hostId])
+  @@index([state])
+  @@index([scheduledAt])
+}
+
+model SpaceParticipant {
+  id        String   @id @default(cuid())
+  spaceId   String
+  userId    String
+  role      String   @default("listener") // host, cohost, speaker, listener
+  joinedAt  DateTime @default(now())
+  leftAt    DateTime?
+  space     Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([spaceId, userId])
+  @@index([spaceId])
+  @@index([userId])
+}
+
+// ============================================
+// DIRECT MESSAGES
+// ============================================
+
+model Conversation {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  participants ConversationParticipant[]
+  messages     DirectMessage[]
+
+  @@index([updatedAt])
+}
+
+model ConversationParticipant {
+  id            String       @id @default(cuid())
+  conversationId  String
+  userId        String
+  lastReadAt    DateTime?    @default(now())
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([conversationId])
+  @@index([userId])
+}
+
+model DirectMessage {
+  id             String       @id @default(cuid())
+  conversationId String
+  senderId       String
+  content        String
+  createdAt      DateTime     @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User         @relation("MessagesSent", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([senderId])
+  @@index([createdAt])
+}
+
+// ============================================
+// LISTS
+// ============================================
+
+model List {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  ownerId     String
+  isPrivate   Boolean  @default(false)
+  memberCount Int      @default(0)
+  subscriberCount Int  @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members     ListMember[]
+
+  @@index([ownerId])
+}
+
+model ListMember {
+  id        String   @id @default(cuid())
+  listId    String
+  userId    String
+  addedAt   DateTime @default(now())
+  list      List     @relation(fields: [listId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, userId])
+  @@index([listId])
+  @@index([userId])
+}
+
+// ============================================
+// COMMUNITIES
+// ============================================
+
+model Community {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String
+  category    String   @default("Computer Science")
+  creatorId   String
+  isPrivate   Boolean  @default(false)
+  memberCount Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  creator     User     @relation("CommunityCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  members     CommunityMember[]
+  tweets      CommunityTweet[]
+
+  @@index([creatorId])
+  @@index([name])
+  @@index([category])
+}
+
+model CommunityMember {
+  id         String   @id @default(cuid())
+  communityId String
+  userId     String
+  role       String   @default("member") // admin, moderator, member
+  joinedAt   DateTime @default(now())
+  community  Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, userId])
+  @@index([communityId])
+  @@index([userId])
+}
+
+model CommunityTweet {
+  id         String   @id @default(cuid())
+  communityId String
+  tweetId    String
+  createdAt  DateTime @default(now())
+  community  Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+
+  @@unique([communityId, tweetId])
+  @@index([communityId])
+  @@index([tweetId])
+}
