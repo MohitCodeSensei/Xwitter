@@ -83,7 +83,7 @@ function SignInForm() {
           </div>
           <div className="p-2.5 bg-[#c4ff83] border-2 border-black shadow-[2px_2px_0_0_#000] text-center">
             <Code className="h-5 w-5 text-black mx-auto mb-1" />
-            <p className="text-[11px] text-black font-head font-bold">Live SQLite DB</p>
+            <p className="text-[11px] text-black font-head font-bold">Live Postgres DB</p>
           </div>
         </div>
 

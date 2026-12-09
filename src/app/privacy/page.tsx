@@ -17,8 +17,8 @@ export default function PrivacyPage() {
           </CardHeader>
           <CardContent className="space-y-4 text-sm font-medium text-black/80 leading-relaxed">
             <p>
-              Your account credentials, posts, preferences, and interactions stay strictly on your local
-              machine inside SQLite. Passwords are hashed with bcrypt before storage, and session tokens
+              Your account credentials, posts, preferences, and interactions are stored in the app&apos;s
+              PostgreSQL database. Passwords are hashed with bcrypt before storage, and session tokens
               are signed with NextAuth.
             </p>
             <p>

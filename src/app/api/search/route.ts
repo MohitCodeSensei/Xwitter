@@ -84,9 +84,9 @@ export async function GET(request: NextRequest) {
       prisma.user.findMany({
         where: {
           OR: [
-            { username: { contains: cleanHandle } },
-            { displayName: { contains: cleanHandle } },
-            { bio: { contains: query } },
+            { username: { contains: cleanHandle, mode: 'insensitive' } },
+            { displayName: { contains: cleanHandle, mode: 'insensitive' } },
+            { bio: { contains: query, mode: 'insensitive' } },
           ],
         },
         select: {
@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
         take: 15,
       }),
       prisma.hashtag.findMany({
-        where: { tag: { contains: cleanHandle } },
+        where: { tag: { contains: cleanHandle, mode: 'insensitive' } },
         orderBy: { tweetCount: 'desc' },
         take: 15,
       }),

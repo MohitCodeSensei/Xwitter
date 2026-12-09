@@ -109,7 +109,7 @@ export default function AnalyticsPage() {
               Analytics Dashboard
             </h1>
             <p className="text-sm text-neutral-600 mt-0.5">
-              Live SQLite metrics + Count-Min Sketch, HyperLogLog, and LRU Cache telemetry
+              Live Postgres metrics + Count-Min Sketch, HyperLogLog, and LRU Cache telemetry
             </p>
           </div>
           <div className="flex items-center gap-2.5">
@@ -205,7 +205,7 @@ export default function AnalyticsPage() {
                     <div>
                       <h2 className="font-head text-lg font-bold text-black">Hashtag Frequency</h2>
                       <p className="text-xs text-neutral-600">
-                        Count-Min Sketch vs SQLite exact counts
+                        Count-Min Sketch vs Postgres exact counts
                       </p>
                     </div>
                     <div className="inline-flex border-2 border-black shadow-[2px_2px_0_0_#0a0a0a] bg-white">

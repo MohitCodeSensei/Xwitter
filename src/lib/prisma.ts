@@ -1,28 +1,28 @@
-import fs from 'fs'
-import path from 'path'
 import { PrismaClient } from '@/generated/prisma'
 
-const TMP_DB_PATH = '/tmp/dev.db'
-
-function ensureVercelSqliteDatabase(): string | undefined {
-  if (process.env.VERCEL !== '1') return undefined
-  const envUrl = process.env.DATABASE_URL || ''
-  if (envUrl && !envUrl.startsWith('file:')) return undefined
-
-  if (!fs.existsSync(TMP_DB_PATH)) {
-    const templatePath = path.join(process.cwd(), 'prisma', 'template.db')
-    if (fs.existsSync(templatePath)) {
-      fs.copyFileSync(templatePath, TMP_DB_PATH)
+function resolveDatabaseUrl(): string | undefined {
+  const candidates = [
+    process.env.XWITTER_DATABASE_URL_POOLED,
+    process.env.DATABASE_URL_POOLED,
+    process.env.XWITTER_POSTGRES_URL,
+    process.env.POSTGRES_URL,
+    process.env.XWITTER_DATABASE_URL,
+    process.env.DIRECT_URL,
+    process.env.DATABASE_URL,
+  ]
+  for (const candidate of candidates) {
+    if (candidate && !candidate.startsWith('file:')) {
+      return candidate
     }
   }
-  return `file:${TMP_DB_PATH}`
+  return undefined
 }
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined
 }
 
-const runtimeUrl = ensureVercelSqliteDatabase()
+const runtimeUrl = resolveDatabaseUrl()
 
 export const prisma =
   globalForPrisma.prisma ??

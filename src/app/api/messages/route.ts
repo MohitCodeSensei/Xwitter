@@ -105,8 +105,8 @@ export async function GET(request: NextRequest) {
         ...(q
           ? {
               OR: [
-                { username: { contains: q } },
-                { displayName: { contains: q } },
+                { username: { contains: q, mode: 'insensitive' } },
+                { displayName: { contains: q, mode: 'insensitive' } },
               ],
             }
           : {}),

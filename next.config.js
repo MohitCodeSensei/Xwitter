@@ -2,7 +2,7 @@
 const nextConfig = {
   experimental: {
     outputFileTracingIncludes: {
-      '/**': ['./prisma/template.db', './src/generated/prisma/**/*'],
+      '/**': ['./src/generated/prisma/**/*'],
     },
   },
   onDemandEntries: {

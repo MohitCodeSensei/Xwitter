@@ -22,8 +22,8 @@ export default function TermsPage() {
               LRU Caches, HyperLogLog, and BFS Social Graphs.
             </p>
             <p>
-              All posts, messages, lists, and communities created in this workspace are stored locally
-              in your SQLite database at <code className="bg-[#fae583] px-1 border border-black font-mono">prisma/dev.db</code>.
+              All posts, messages, lists, and communities created in this workspace are stored in
+              the connected PostgreSQL database.
             </p>
             <Link href="/" className="inline-block font-head font-bold text-black underline">
               Return Home

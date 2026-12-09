@@ -1,38 +1,48 @@
-const fs = require('fs')
-const path = require('path')
 const { execSync } = require('child_process')
 const bcrypt = require('bcryptjs')
 
 async function main() {
-  if (process.env.VERCEL !== '1') {
+  const directUrl =
+    process.env.XWITTER_DATABASE_URL ||
+    process.env.DIRECT_URL ||
+    process.env.XWITTER_POSTGRES_URL ||
+    process.env.POSTGRES_URL ||
+    (process.env.DATABASE_URL && !process.env.DATABASE_URL.startsWith('file:')
+      ? process.env.DATABASE_URL
+      : '')
+
+  const pooledUrl =
+    process.env.XWITTER_DATABASE_URL_POOLED ||
+    process.env.DATABASE_URL_POOLED ||
+    directUrl
+
+  if (!directUrl) {
+    console.log('No PostgreSQL connection URL present at build time; skipping db push & seed.')
     return
   }
 
-  const envDb = process.env.DATABASE_URL || ''
-  if (envDb && !envDb.startsWith('file:')) {
-    console.log('External database configured; skipping SQLite template generation.')
-    return
-  }
-
-  const templateDbPath = path.join(process.cwd(), 'prisma', 'template.db')
-  const templateDbUrl = `file:${templateDbPath}`
-
-  if (fs.existsSync(templateDbPath)) {
-    fs.unlinkSync(templateDbPath)
-  }
-
-  console.log('Creating seeded SQLite template database for Vercel runtime...')
-  execSync('npx prisma db push --skip-generate --accept-data-loss', {
+  console.log('Pushing Prisma schema to PostgreSQL...')
+  execSync('npx prisma db push --skip-generate', {
     stdio: 'inherit',
-    env: { ...process.env, DATABASE_URL: templateDbUrl },
+    env: {
+      ...process.env,
+      XWITTER_DATABASE_URL: directUrl,
+      XWITTER_DATABASE_URL_POOLED: pooledUrl,
+    },
   })
 
   const { PrismaClient } = require('../src/generated/prisma')
   const prisma = new PrismaClient({
-    datasources: { db: { url: templateDbUrl } },
+    datasources: { db: { url: directUrl } },
   })
 
   try {
+    const existingUsers = await prisma.user.count()
+    if (existingUsers > 0) {
+      console.log(`PostgreSQL already seeded (${existingUsers} users found); skipping seed.`)
+      return
+    }
+
     const passwordHash = await bcrypt.hash('password123', 12)
     const seedUsers = [
       {
@@ -241,13 +251,13 @@ async function main() {
       },
     })
 
-    console.log('Vercel SQLite template database seeded cleanly.')
+    console.log('PostgreSQL database seeded successfully.')
   } finally {
     await prisma.$disconnect()
   }
 }
 
 main().catch((err) => {
-  console.error('Failed to prepare Vercel SQLite template:', err)
+  console.error('Failed to prepare PostgreSQL database:', err)
   process.exit(1)
 })
