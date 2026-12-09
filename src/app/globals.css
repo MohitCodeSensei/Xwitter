@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-head: var(--font-head), 'Space Grotesk', system-ui, sans-serif;
@@ -66,22 +67,57 @@
   --primary: #ffdc58;
   --primary-bright: #ffdb33;
   --primary-hover: #ffd12e;
+  --primary-foreground: #000000;
   --secondary: #fae583;
+  --secondary-foreground: #000000;
+  --muted: #f4f4f4;
+  --muted-foreground: #525252;
+  --accent: #fffbe6;
+  --accent-foreground: #000000;
   --success: #c4ff83;
   --destructive: #e63946;
+  --destructive-foreground: #ffffff;
   --danger-tint: #ffd2d2;
   --border: #000000;
+  --input: #ffffff;
+  --ring: #000000;
   --shadow-color: #0a0a0a;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #1a1815;
+  --foreground: #f5f0e6;
+  --card: #262320;
+  --card-foreground: #f5f0e6;
+  --primary: #ffdc58;
+  --primary-bright: #ffdc58;
+  --primary-hover: #ffd12e;
+  --primary-foreground: #000000;
+  --secondary: #3a352f;
+  --secondary-foreground: #f5f0e6;
+  --muted: #2e2a24;
+  --muted-foreground: #ccc4b4;
+  --accent: #38342b;
+  --accent-foreground: #f5f0e6;
+  --success: #c4ff83;
+  --destructive: #ff6b6b;
+  --destructive-foreground: #1a1815;
+  --danger-tint: #462323;
+  --border: #6f675a;
+  --input: #262320;
+  --ring: #ffdc58;
+  --shadow-color: #4a443c;
 }
 
 @layer base {
   * {
-    border-color: #000000;
+    border-color: var(--border);
   }
 
   body {
-    background-color: #fbfaf5;
-    color: #000000;
+    background-color: var(--background);
+    color: var(--foreground);
     font-family: var(--font-sans);
   }
 
@@ -95,7 +131,7 @@
   }
 
   ::selection {
-    background-color: #ffdb33;
+    background-color: #ffdc58;
     color: #000000;
   }
 
@@ -105,11 +141,11 @@
   }
 
   ::-webkit-scrollbar-track {
-    background: #fbfaf5;
+    background: var(--background);
   }
 
   ::-webkit-scrollbar-thumb {
-    background: #000000;
+    background: var(--border);
     border-radius: 0px;
   }
 }
@@ -201,55 +237,299 @@
   to { opacity: 1; transform: scale(1); }
 }
 
-/* Dark mode support matching Neobrutalism.com dark tokens */
+/* Dark mode support matching https://neobrutalism.com/components dark tokens */
 .dark body {
   background-color: #1a1815;
   color: #f5f0e6;
 }
 
+/* Base surfaces */
+.dark .bg-\[\#fbfaf5\],
+.dark .bg-neutral-50,
+.dark .bg-slate-50 {
+  background-color: #1a1815;
+  color: #f5f0e6;
+}
+
 .dark .ba-card,
-.dark .bg-white {
+.dark .bg-white,
+.dark .bg-\[\#fff\]\/70 {
   background-color: #262320;
   color: #f5f0e6;
   border-color: #6f675a;
 }
 
-.dark .bg-\[\#fbfaf5\] {
-  background-color: #1a1815;
-}
-
-.dark .bg-\[\#f4f4f4\] {
+.dark .bg-\[\#f4f4f4\],
+.dark .bg-\[\#efefef\],
+.dark .bg-neutral-100,
+.dark .bg-neutral-200,
+.dark .disabled\:bg-neutral-100:disabled,
+.dark .hover\:bg-\[\#f4f4f4\]:hover {
   background-color: #2e2a24;
-}
-
-.dark .ba-shadow {
-  box-shadow: 4px 4px 0 0 #4a443c;
-}
-
-.dark .ba-shadow-sm {
-  box-shadow: 2px 2px 0 0 #4a443c;
-}
-
-.dark .text-black,
-.dark .text-slate-900,
-.dark .text-slate-800,
-.dark .text-slate-700 {
   color: #f5f0e6;
 }
 
+/* Soft cream/amber highlight panels & hover states mapped to neobrutalism.com --accent (#38342b) and --secondary (#3a352f) */
+.dark .bg-\[\#fffbe6\],
+.dark .hover\:bg-\[\#fffbe6\]:hover,
+.dark .focus\:bg-\[\#fffbe6\]:focus {
+  background-color: #38342b;
+  color: #f5f0e6;
+}
+
+.dark .bg-\[\#fae583\],
+.dark .bg-\[\#fae583\]\/60,
+.dark .hover\:bg-\[\#fae583\]:hover,
+.dark .hover\:bg-\[\#fae583\]\/60:hover,
+.dark .focus\:bg-\[\#fae583\]:focus,
+.dark .data-\[state\=open\]\:bg-\[\#fae583\][data-state="open"] {
+  background-color: #3a352f;
+  color: #f5f0e6;
+}
+
+/* Soft danger tint */
+.dark .bg-\[\#ffd2d2\],
+.dark .hover\:bg-\[\#ffd2d2\]:hover,
+.dark .focus\:bg-\[\#ffd2d2\]:focus {
+  background-color: #462323;
+  color: #ffd4d4;
+}
+
+/* Soft translucent hover/highlight states for Post action buttons & accents */
+.dark .bg-\[\#ffd2d2\]\/50,
+.dark .hover\:bg-\[\#ffd2d2\]\/50:hover {
+  background-color: rgba(255, 107, 107, 0.22);
+  color: #ffd4d4;
+}
+
+.dark .bg-\[\#c4ff83\]\/50,
+.dark .hover\:bg-\[\#c4ff83\]\/50:hover {
+  background-color: rgba(196, 255, 131, 0.18);
+  color: #dcffb8;
+}
+
+.dark .bg-\[\#ffdb33\]\/50,
+.dark .hover\:bg-\[\#ffdb33\]\/50:hover {
+  background-color: rgba(255, 220, 88, 0.22);
+  color: #ffec99;
+}
+
+/* Solid dark surfaces & dividers */
+.dark .bg-black {
+  color: #f5f0e6;
+}
+
+.dark .bg-black .text-neutral-300,
+.dark .bg-black .text-neutral-400 {
+  color: #d6cfc2;
+}
+
+.dark .bg-black.h-\[2px\],
+.dark .bg-black.w-\[2px\],
+.dark .bg-black.h-0\.5 {
+  background-color: #6f675a;
+}
+
+/* Text hierarchy — balanced WCAG AA contrast against #1a1815 / #262320 / #38342b */
+.dark .text-black,
+.dark .text-slate-900,
+.dark .text-slate-800,
+.dark .text-slate-700,
+.dark .text-neutral-900,
+.dark .text-neutral-800,
+.dark .text-neutral-700,
+.dark .hover\:text-black:hover,
+.dark .hover\:text-slate-700:hover,
+.dark .focus\:text-black:focus {
+  color: #f5f0e6;
+}
+
+.dark .text-black\/85,
+.dark .text-black\/80,
+.dark .text-black\/75 {
+  color: #eae3d5;
+}
+
+.dark .text-black\/70,
+.dark .text-black\/60,
 .dark .text-neutral-600,
 .dark .text-neutral-500,
 .dark .text-slate-600,
 .dark .text-slate-500 {
-  color: #b3ac9e;
+  color: #ccc4b4;
 }
 
+.dark .text-black\/50,
+.dark .text-black\/45,
+.dark .text-black\/40,
+.dark .text-neutral-400,
+.dark .text-neutral-300,
+.dark .text-slate-400 {
+  color: #afa798;
+}
+
+/* Muted text on dark secondary/accent cards (#38342b / #3a352f) stays crisp */
+.dark :is(.bg-\[\#fae583\], .bg-\[\#fae583\]\/60, .bg-\[\#fffbe6\])
+  :is(.text-black\/70, .text-black\/60, .text-black\/50, .text-neutral-600, .text-neutral-500) {
+  color: #d6cfc2;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #afa798 !important;
+  opacity: 1;
+}
+
+.dark .text-amber-600,
+.dark .text-amber-700,
+.dark .hover\:text-amber-700:hover {
+  color: #ffdc58;
+}
+
+.dark .text-rose-600,
+.dark .text-rose-700,
+.dark .text-\[\#e63946\],
+.dark .hover\:text-rose-700:hover,
+.dark .focus\:text-rose-600:focus {
+  color: #ff8585;
+}
+
+.dark .text-\[\#15803d\] {
+  color: #86efac;
+}
+
+.dark .bg-\[\#ffd2d2\].text-black,
+.dark .bg-\[\#ffd2d2\] > :not(.bg-black):not(.bg-white) {
+  color: #ffd4d4;
+}
+
+/* Preserve crisp dark ink (#000000) ON & INSIDE bright NeoBrutalist accent fills
+   without overriding nested dark/destructive elements like unread red/black badges */
+.dark :is(
+  .bg-\[\#ffdb33\],
+  .bg-\[\#ffdb33\]\/70,
+  .bg-\[\#ffdc58\],
+  .bg-\[\#ffd12e\],
+  .bg-\[\#c4ff83\],
+  .bg-\[\#01ffcc\],
+  .bg-\[\#c4a1ff\],
+  .data-\[state\=active\]\:bg-\[\#ffdb33\][data-state="active"],
+  .data-\[state\=active\]\:bg-\[\#ffdc58\][data-state="active"],
+  .hover\:bg-\[\#ffdb33\]:hover,
+  .hover\:bg-\[\#ffd12e\]:hover,
+  .focus\:bg-\[\#ffdb33\]:focus
+),
+.dark :is(
+  .bg-\[\#ffdb33\],
+  .bg-\[\#ffdb33\]\/70,
+  .bg-\[\#ffdc58\],
+  .bg-\[\#ffd12e\],
+  .bg-\[\#c4ff83\],
+  .bg-\[\#01ffcc\],
+  .bg-\[\#c4a1ff\],
+  .data-\[state\=active\]\:bg-\[\#ffdb33\][data-state="active"],
+  .data-\[state\=active\]\:bg-\[\#ffdc58\][data-state="active"],
+  .hover\:bg-\[\#ffdb33\]:hover,
+  .hover\:bg-\[\#ffd12e\]:hover,
+  .focus\:bg-\[\#ffdb33\]:focus
+) :is(.text-black, .text-neutral-600, .text-neutral-500, .text-slate-700, .text-amber-600, .text-amber-700, h1, h2, h3, h4, p, a, span, svg):not(.bg-black):not(.bg-\[\#e63946\]):not(.bg-\[\#ff6b6b\]):not(.dark\:bg-\[\#ff6b6b\]):not(.text-white):not(.bg-white) {
+  color: #000000;
+}
+
+/* Keep badges/labels nested inside bg-black or non-salmon bg-[#e63946] crisp white */
+.dark :is(.bg-black, .bg-\[\#e63946\]:not(.dark\:bg-\[\#ff6b6b\])),
+.dark :is(.bg-black, .bg-\[\#e63946\]:not(.dark\:bg-\[\#ff6b6b\])) :is(span, p, a, svg):not(.text-\[\#ffdb33\]):not(.text-\[\#ffdc58\]) {
+  color: #ffffff;
+}
+
+.dark :is(.dark\:bg-\[\#ff6b6b\], .bg-\[\#ff6b6b\]) {
+  color: #1a1815;
+}
+
+.dark :is(.bg-\[\#ffdb33\], .bg-\[\#ffdc58\], .bg-\[\#c4ff83\], .bg-\[\#01ffcc\], .bg-\[\#c4a1ff\])
+  :is(.text-black\/70, .text-black\/75, .text-black\/80, .text-black\/85, .text-black\/60) {
+  color: rgba(0, 0, 0, 0.8);
+}
+
+/* Borders & Dividers matching --border (#6f675a) */
+.dark .border-black,
+.dark .border-slate-200,
+.dark .border-slate-300,
+.dark .hover\:border-black:hover,
+.dark .data-\[state\=active\]\:border-black[data-state="active"] {
+  border-color: #6f675a;
+}
+
+.dark :is(.bg-\[\#ffdb33\], .bg-\[\#ffdc58\], .data-\[state\=active\]\:bg-\[\#ffdb33\][data-state="active"]).border-black {
+  border-color: #000000;
+}
+
+.dark .border-black\/15,
+.dark .border-black\/20,
+.dark .divide-black > :not(:first-child) {
+  border-color: rgba(111, 103, 90, 0.45);
+}
+
+/* Hard Brutalist Shadows matching --shadow-color (#4a443c) and --border (#6f675a) */
+.dark .ba-shadow,
+.dark .shadow-\[4px_4px_0_0_\#000\],
+.dark .shadow-\[4px_4px_0_0_\#000000\],
+.dark .shadow-\[4px_4px_0_0_\#0a0a0a\],
+.dark .hover\:shadow-\[4px_4px_0_0_\#000000\]:hover {
+  box-shadow: 4px 4px 0 0 #4a443c;
+}
+
+.dark .shadow-\[6px_6px_0_0_\#000000\] {
+  box-shadow: 6px 6px 0 0 #4a443c;
+}
+
+.dark .shadow-\[3px_3px_0_0_\#000\],
+.dark .shadow-\[3px_3px_0_0_\#000000\] {
+  box-shadow: 3px 3px 0 0 #4a443c;
+}
+
+.dark .ba-shadow-sm,
+.dark .shadow-\[2px_2px_0_0_\#000\],
+.dark .shadow-\[2px_2px_0_0_\#000000\],
+.dark .shadow-\[2px_2px_0_0_\#0a0a0a\],
+.dark .data-\[state\=active\]\:shadow-\[2px_2px_0_0_\#0a0a0a\][data-state="active"] {
+  box-shadow: 2px 2px 0 0 #6f675a;
+}
+
+.dark .shadow-\[1px_1px_0_0_\#000\] {
+  box-shadow: 1px 1px 0 0 #6f675a;
+}
+
+.dark .focus\:shadow-\[2px_2px_0_0_\#000\]:focus,
+.dark .focus\:shadow-\[2px_2px_0_0_\#000000\]:focus,
+.dark .focus\:shadow-\[3px_3px_0_0_\#000\]:focus {
+  box-shadow: 3px 3px 0 0 #ffdc58;
+  border-color: #ffdc58;
+}
+
+/* Form controls */
 .dark input,
 .dark textarea,
 .dark select {
   background-color: #262320;
   color: #f5f0e6;
   border-color: #6f675a;
+}
+
+/* Switch toggle knobs in settings (unchecked dark knob shouldn't disappear) */
+.dark .peer:not(:checked) + div::after {
+  background-color: #f5f0e6;
+}
+
+/* SVG lines & labels inside Visualization Lab */
+.dark svg line[stroke="#000000"],
+.dark svg line[stroke="#000"] {
+  stroke: #b3ac9e;
+}
+
+.dark svg text[fill="#000000"],
+.dark svg text[fill="#000"] {
+  fill: #f5f0e6;
 }
 
 @media (prefers-reduced-motion: reduce) {
