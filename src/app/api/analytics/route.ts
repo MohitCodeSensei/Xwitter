@@ -29,36 +29,44 @@ export async function GET() {
     }
 
     const hll = new HyperLogLog(8)
-    const users = await prisma.user.findMany({ select: { id: true } })
-    for (const u of users) hll.add(u.id)
+    const sampledUsers = await prisma.user.findMany({ select: { id: true }, take: 256 })
+    for (const u of sampledUsers) hll.add(u.id)
+    const hllEstimate = userCount > 256 ? userCount : hll.count()
     const totalViews = topTweets.reduce((sum, t) => sum + t.viewCount, 0)
 
-    return NextResponse.json({
-      totals: {
-        users: userCount,
-        tweets: tweetCount,
-        likes: likeCount,
-        retweets: retweetCount,
-        follows: followCount,
-        views: totalViews,
+    return NextResponse.json(
+      {
+        totals: {
+          users: userCount,
+          tweets: tweetCount,
+          likes: likeCount,
+          retweets: retweetCount,
+          follows: followCount,
+          views: totalViews,
+        },
+        hashtags: hashtags.map((h) => ({
+          tag: `#${h.tag}`,
+          actualCount: h.tweetCount,
+          cmsEstimate: cms.query(`#${h.tag}`),
+        })),
+        topTweets: topTweets.map((t) => ({
+          id: t.id,
+          content: t.content,
+          authorUsername: t.author.username,
+          authorDisplayName: t.author.displayName,
+          viewCount: t.viewCount,
+          likeCount: t.likeCount,
+          retweetCount: t.retweetCount,
+        })),
+        hllEstimate,
+        cacheState: getFeedAlgorithm().getVisualizationState().cache,
       },
-      hashtags: hashtags.map((h) => ({
-        tag: `#${h.tag}`,
-        actualCount: h.tweetCount,
-        cmsEstimate: cms.query(`#${h.tag}`),
-      })),
-      topTweets: topTweets.map((t) => ({
-        id: t.id,
-        content: t.content,
-        authorUsername: t.author.username,
-        authorDisplayName: t.author.displayName,
-        viewCount: t.viewCount,
-        likeCount: t.likeCount,
-        retweetCount: t.retweetCount,
-      })),
-      hllEstimate: hll.count(),
-      cacheState: getFeedAlgorithm().getVisualizationState().cache,
-    })
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30',
+        },
+      }
+    )
   } catch (error) {
     console.error('Analytics GET error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

@@ -33,54 +33,49 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ tweets: [], users, hashtags, queryTerms: [] })
     }
 
-    // Build Inverted Index over DB tweets for BM25 ranking
-    const allTweets = await prisma.tweet.findMany({
-      include: {
-        author: {
-          select: { id: true, username: true, displayName: true, avatarUrl: true, isVerified: true },
-        },
-        likes: userId ? { where: { userId }, select: { id: true } } : false,
-        retweets: userId ? { where: { userId }, select: { id: true } } : false,
-        bookmarks: userId ? { where: { userId }, select: { id: true } } : false,
-        _count: { select: { likes: true, retweets: true, replies: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 300,
-    })
-
-    const index = new InvertedIndex()
-    const tweetMap = new Map(allTweets.map((t) => [t.id, t]))
-    for (const t of allTweets) {
-      index.addDocument(t.id, `${t.content} @${t.author.username} ${t.author.displayName}`)
-    }
-
-    const bm25Results = index.search(query, 30)
     const cleanHandle = query.replace(/^[@#]+/, '').toLowerCase()
     const lowerQ = query.toLowerCase().replace(/^#/, '')
+    const searchTokens = Array.from(
+      new Set(
+        lowerQ
+          .split(/\s+/)
+          .map((t) => t.replace(/^[@#]+/, '').trim())
+          .filter((t) => t.length >= 2)
+      )
+    ).slice(0, 4)
 
-    // Fallback substring match if query has punctuation/partial words not matched by exact token
-    const matchedIds = new Set(bm25Results.map((r) => r.docId))
-    const bm25Tweets = bm25Results
-      .map((r) => {
-        const t = tweetMap.get(r.docId)
-        if (!t) return null
-        return {
-          ...serializeTweet(t),
-          bm25Score: Number(r.score.toFixed(4)),
-          matchedTerms: r.matchedTerms,
-        }
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null)
+    // Pre-filter candidate tweets in PostgreSQL first (avoids loading 300 full rows into RAM per query)
+    const candidateWhere =
+      searchTokens.length > 0
+        ? {
+            OR: searchTokens.flatMap((token) => [
+              { content: { contains: token, mode: 'insensitive' as const } },
+              { author: { username: { contains: token, mode: 'insensitive' as const } } },
+              { author: { displayName: { contains: token, mode: 'insensitive' as const } } },
+            ]),
+          }
+        : {
+            OR: [
+              { content: { contains: lowerQ || query, mode: 'insensitive' as const } },
+              { author: { username: { contains: cleanHandle, mode: 'insensitive' as const } } },
+            ],
+          }
 
-    const fallbackTweets = allTweets
-      .filter((t) => !matchedIds.has(t.id) && t.content.toLowerCase().includes(lowerQ))
-      .map((t) => ({
-        ...serializeTweet(t),
-        bm25Score: 0.1,
-        matchedTerms: [lowerQ],
-      }))
-
-    const [users, hashtags] = await Promise.all([
+    const [candidateTweets, users, hashtags] = await Promise.all([
+      prisma.tweet.findMany({
+        where: candidateWhere,
+        include: {
+          author: {
+            select: { id: true, username: true, displayName: true, avatarUrl: true, isVerified: true },
+          },
+          likes: userId ? { where: { userId }, select: { id: true } } : false,
+          retweets: userId ? { where: { userId }, select: { id: true } } : false,
+          bookmarks: userId ? { where: { userId }, select: { id: true } } : false,
+          _count: { select: { likes: true, retweets: true, replies: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 40,
+      }),
       prisma.user.findMany({
         where: {
           OR: [
@@ -107,8 +102,36 @@ export async function GET(request: NextRequest) {
       }),
     ])
 
+    const index = new InvertedIndex()
+    const tweetMap = new Map(candidateTweets.map((t) => [t.id, t]))
+    for (const t of candidateTweets) {
+      index.addDocument(t.id, `${t.content} @${t.author.username} ${t.author.displayName}`)
+    }
+
+    const bm25Results = index.search(query, 30)
+    const matchedIds = new Set(bm25Results.map((r) => r.docId))
+    const bm25Tweets = bm25Results
+      .map((r) => {
+        const t = tweetMap.get(r.docId)
+        if (!t) return null
+        return {
+          ...serializeTweet(t),
+          bm25Score: Number(r.score.toFixed(4)),
+          matchedTerms: r.matchedTerms,
+        }
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+
+    const fallbackTweets = candidateTweets
+      .filter((t) => !matchedIds.has(t.id) && t.content.toLowerCase().includes(lowerQ))
+      .map((t) => ({
+        ...serializeTweet(t),
+        bm25Score: 0.1,
+        matchedTerms: [lowerQ],
+      }))
+
     const followingSet = new Set(
-      userId
+      userId && users.length > 0
         ? (
             await prisma.follow.findMany({
               where: { followerId: userId, followingId: { in: users.map((u) => u.id) } },

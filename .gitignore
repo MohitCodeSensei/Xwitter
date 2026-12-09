@@ -33,3 +33,8 @@ prisma/template.db-*
 # Generated Prisma client (regenerated cleanly per OS on install/build)
 /src/generated/prisma/
 *.tsbuildinfo
+
+# Cloudflare Worker build & local deps
+/cloudflare-worker/node_modules/
+/cloudflare-worker/dist/
+/cloudflare-worker/.wrangler/

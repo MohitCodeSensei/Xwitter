@@ -27,7 +27,7 @@ export const DEFAULT_FEED_CONFIG: FeedAlgorithmConfig = {
   mediaWeight: 0.8,
   halfLifeHours: 12,
   maxTweetsPerAuthor: 5,
-  cacheSize: 1000,
+  cacheSize: 64,
   cacheTTL: 5 * 60 * 1000,
 }
 
@@ -161,6 +161,10 @@ export class FeedAlgorithm {
     const diverse = this.applyDiversityFilter(descending).slice(0, limit)
     const ranked = diverse.map((t, idx) => ({ ...t, rank: idx + 1 }))
 
+    // Retain only the final ranked window in SkipList to bound isolate memory
+    this.timelineIndex.clear()
+    ranked.forEach((t) => this.timelineIndex.insert(t))
+
     this.cache.put(`${userId}:${type}`, ranked)
     return ranked
   }
@@ -205,46 +209,49 @@ export class FeedAlgorithm {
     followingSet: Set<string>,
     limit: number
   ): Promise<FeedTweet[]> {
-    const followingTweets = await this.getFollowingTweets(
-      userId,
-      followingSet,
-      Math.max(10, Math.floor(limit * 0.6))
-    )
+    const excludeIds = Array.from(followingSet)
+    excludeIds.push(userId)
 
-    const discoverTweets = await prisma.tweet.findMany({
-      where: {
-        isReply: false,
-      },
-      include: {
-        author: {
-          select: {
-            id: true,
-            username: true,
-            displayName: true,
-            avatarUrl: true,
-            isVerified: true,
-          },
+    const [followingTweets, discoverTweets] = await Promise.all([
+      this.getFollowingTweets(userId, followingSet, Math.max(10, Math.floor(limit * 0.6))),
+      prisma.tweet.findMany({
+        where: {
+          isReply: false,
+          authorId: { notIn: excludeIds },
         },
-        likes: { where: { userId }, select: { id: true } },
-        retweets: { where: { userId }, select: { id: true } },
-        bookmarks: { where: { userId }, select: { id: true } },
-        _count: { select: { likes: true, retweets: true, replies: true } },
-      },
-      orderBy: [{ createdAt: 'desc' }, { viewCount: 'desc' }],
-      take: Math.max(25, limit),
-    })
+        include: {
+          author: {
+            select: {
+              id: true,
+              username: true,
+              displayName: true,
+              avatarUrl: true,
+              isVerified: true,
+            },
+          },
+          likes: { where: { userId }, select: { id: true } },
+          retweets: { where: { userId }, select: { id: true } },
+          bookmarks: { where: { userId }, select: { id: true } },
+          _count: { select: { likes: true, retweets: true, replies: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { viewCount: 'desc' }],
+        take: Math.max(15, limit),
+      }),
+    ])
 
     return [...followingTweets, ...discoverTweets.map(serializeTweet)]
   }
 
   private applyDiversityFilter(tweets: ScoredTweet[]): ScoredTweet[] {
     this.authorCount.clear()
-    return tweets.filter((tweet) => {
+    const filtered = tweets.filter((tweet) => {
       const count = this.authorCount.get(tweet.authorId) || 0
       if (count >= this.config.maxTweetsPerAuthor) return false
       this.authorCount.set(tweet.authorId, count + 1)
       return true
     })
+    this.authorCount.clear()
+    return filtered
   }
 
   invalidateCache(userId: string) {
