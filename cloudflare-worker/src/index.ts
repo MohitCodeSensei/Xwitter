@@ -62,7 +62,7 @@ function isImmutableAsset(url: URL, method: string): boolean {
     p.startsWith('/_next/static/') ||
     p === '/icon.svg' ||
     p === '/site.webmanifest' ||
-    (p.startsWith('/api/avatar/') && url.searchParams.has('v'))
+    ((p.startsWith('/api/avatar/') || p.startsWith('/api/media/')) && url.searchParams.has('v'))
   )
 }
 
@@ -268,16 +268,22 @@ export default {
         })
 
         const outHeaders = normalizeOriginResponseHeaders(originRes.headers, url.origin, originBaseUrl, 'MISS-ASSET')
-        const [clientBody, cacheBody] = originRes.body ? originRes.body.tee() : [null, null]
-        if (originRes.ok && cacheBody && request.method === 'GET') {
-          ctx.waitUntil(
-            edgeCache.put(
-              assetKey,
-              new Response(cacheBody, { status: originRes.status, headers: new Headers(outHeaders) })
+        if (originRes.ok && request.method === 'GET') {
+          const cacheHeaders = new Headers(outHeaders)
+          cacheHeaders.delete('set-cookie')
+          cacheHeaders.delete('vary')
+          const [clientBody, cacheBody] = originRes.body ? originRes.body.tee() : [null, null]
+          if (cacheBody) {
+            ctx.waitUntil(
+              edgeCache.put(
+                assetKey,
+                new Response(cacheBody, { status: originRes.status, headers: cacheHeaders })
+              )
             )
-          )
+          }
+          return new Response(clientBody, { status: originRes.status, headers: outHeaders })
         }
-        return new Response(clientBody, { status: originRes.status, headers: outHeaders })
+        return new Response(originRes.body, { status: originRes.status, headers: outHeaders })
       }
 
       // 2. Two-tier Edge Cache + KV SWR for public/shared read routes

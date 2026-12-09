@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import prisma from '@/lib/prisma'
+import { toCompactAvatarUrl } from '@/lib/avatar'
 
 export async function GET() {
   try {
@@ -36,7 +37,9 @@ export async function GET() {
       }),
     ])
 
-    const actorMap = new Map(actors.map((a) => [a.id, a]))
+    const actorMap = new Map(
+      actors.map((a) => [a.id, { ...a, avatarUrl: toCompactAvatarUrl(a.id, a.avatarUrl) }])
+    )
     const tweetMap = new Map(tweets.map((t) => [t.id, t]))
 
     const hydrated = notifications.map((n) => ({

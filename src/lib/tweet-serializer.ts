@@ -1,3 +1,5 @@
+import { toCompactAvatarUrl, toCompactMediaUrl } from './avatar'
+
 export interface SerializedTweet {
   id: string
   content: string
@@ -43,14 +45,15 @@ export function safeParseMediaUrls(raw: string | string[] | null | undefined): s
 }
 
 export function serializeTweet(tweet: any): SerializedTweet {
+  const parsedMedia = safeParseMediaUrls(tweet.mediaUrls)
   return {
     id: tweet.id,
     content: tweet.content,
-    mediaUrls: safeParseMediaUrls(tweet.mediaUrls),
+    mediaUrls: parsedMedia.map((url, idx) => toCompactMediaUrl(tweet.id, idx, url)),
     authorId: tweet.authorId,
     authorUsername: tweet.author.username,
     authorDisplayName: tweet.author.displayName,
-    authorAvatarUrl: tweet.author.avatarUrl ?? null,
+    authorAvatarUrl: toCompactAvatarUrl(tweet.authorId, tweet.author.avatarUrl),
     authorVerified: Boolean(tweet.author.isVerified),
     createdAt:
       tweet.createdAt instanceof Date

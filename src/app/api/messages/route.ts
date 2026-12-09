@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { getUnreadCountsByConversation } from '@/lib/unread-messages'
+import { toCompactAvatarUrl } from '@/lib/avatar'
 import { z } from 'zod'
 
 const startConversationSchema = z.object({
@@ -94,7 +95,10 @@ export async function GET(request: NextRequest) {
     const conversations = participations.map((p) => {
       const otherParticipants = p.conversation.participants
         .filter((cp) => cp.userId !== userId)
-        .map((cp) => cp.user)
+        .map((cp) => ({
+          ...cp.user,
+          avatarUrl: toCompactAvatarUrl(cp.user.id, cp.user.avatarUrl),
+        }))
 
       const lastMsg = p.conversation.messages[0] || null
       return {
@@ -113,7 +117,13 @@ export async function GET(request: NextRequest) {
       }
     })
 
-    return NextResponse.json({ conversations, availableUsers })
+    return NextResponse.json({
+      conversations,
+      availableUsers: availableUsers.map((u) => ({
+        ...u,
+        avatarUrl: toCompactAvatarUrl(u.id, u.avatarUrl),
+      })),
+    })
   } catch (error) {
     console.error('Messages GET error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

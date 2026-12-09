@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { InvertedIndex } from '@/lib/data-structures'
 import { serializeTweet } from '@/lib/tweet-serializer'
+import { toCompactAvatarUrl } from '@/lib/avatar'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,12 @@ export async function GET(request: NextRequest) {
           },
         }),
       ])
-      return NextResponse.json({ tweets: [], users, hashtags, queryTerms: [] })
+      return NextResponse.json({
+        tweets: [],
+        users: users.map((u) => ({ ...u, avatarUrl: toCompactAvatarUrl(u.id, u.avatarUrl) })),
+        hashtags,
+        queryTerms: [],
+      })
     }
 
     const cleanHandle = query.replace(/^[@#]+/, '').toLowerCase()
@@ -143,7 +149,11 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       tweets: [...bm25Tweets, ...fallbackTweets],
-      users: users.map((u) => ({ ...u, isFollowing: followingSet.has(u.id) })),
+      users: users.map((u) => ({
+        ...u,
+        avatarUrl: toCompactAvatarUrl(u.id, u.avatarUrl),
+        isFollowing: followingSet.has(u.id),
+      })),
       hashtags,
       indexStats: index.getStats(),
     })

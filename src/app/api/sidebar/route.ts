@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 import { SocialGraph } from '@/lib/data-structures'
 import { getTotalUnreadMessages } from '@/lib/unread-messages'
+import { toCompactAvatarUrl } from '@/lib/avatar'
 
 export const dynamic = 'force-dynamic'
 
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest) {
             id: u.id,
             username: u.username,
             displayName: u.displayName,
-            avatarUrl: u.avatarUrl,
+            avatarUrl: toCompactAvatarUrl(u.id, u.avatarUrl),
             bio: u.bio,
             isVerified: u.isVerified,
             mutualCount: 0,
@@ -128,7 +129,7 @@ export async function GET(request: NextRequest) {
       graph.addUser(u.id, {
         username: u.username,
         displayName: u.displayName,
-        avatarUrl: u.avatarUrl || undefined,
+        avatarUrl: toCompactAvatarUrl(u.id, u.avatarUrl) || undefined,
       })
     }
     for (const f of allFollows) {
@@ -157,7 +158,7 @@ export async function GET(request: NextRequest) {
           id: u.id,
           username: u.username,
           displayName: u.displayName,
-          avatarUrl: u.avatarUrl,
+          avatarUrl: toCompactAvatarUrl(u.id, u.avatarUrl),
           bio: u.bio,
           isVerified: u.isVerified,
           mutualCount: graph.getMutualFollows(userId, u.id).length,
@@ -175,7 +176,7 @@ export async function GET(request: NextRequest) {
         id: u.id,
         username: u.username,
         displayName: u.displayName,
-        avatarUrl: u.avatarUrl,
+        avatarUrl: toCompactAvatarUrl(u.id, u.avatarUrl),
         bio: u.bio,
         isVerified: u.isVerified,
         mutualCount: 0,

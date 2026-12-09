@@ -5,6 +5,7 @@ import { MainLayout } from '@/components/layout/MainLayout'
 import { ProfileClient } from '@/components/profile/ProfileClient'
 import { prisma } from '@/lib/prisma'
 import { serializeTweet } from '@/lib/tweet-serializer'
+import { toCompactAvatarUrl } from '@/lib/avatar'
 
 interface ProfilePageProps {
   params: Promise<{ username: string }>
@@ -131,7 +132,7 @@ export default async function ProfilePage({ params, searchParams }: ProfilePageP
           username: user.username,
           displayName: user.displayName,
           bio: user.bio,
-          avatarUrl: user.avatarUrl,
+          avatarUrl: toCompactAvatarUrl(user.id, user.avatarUrl),
           location: user.location,
           website: user.website,
           joinedAt: user.joinedAt.toISOString(),
@@ -150,8 +151,14 @@ export default async function ProfilePage({ params, searchParams }: ProfilePageP
         replies={replies}
         media={media}
         likes={likes}
-        followersList={user.followers.map((f) => f.follower)}
-        followingList={user.following.map((f) => f.following)}
+        followersList={user.followers.map((f) => ({
+          ...f.follower,
+          avatarUrl: toCompactAvatarUrl(f.follower.id, f.follower.avatarUrl),
+        }))}
+        followingList={user.following.map((f) => ({
+          ...f.following,
+          avatarUrl: toCompactAvatarUrl(f.following.id, f.following.avatarUrl),
+        }))}
       />
     </MainLayout>
   )

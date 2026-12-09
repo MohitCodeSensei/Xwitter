@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import prisma from '@/lib/prisma'
+import { toCompactAvatarUrl } from '@/lib/avatar'
 import { z } from 'zod'
 
 const sendMessageSchema = z.object({
@@ -89,7 +90,10 @@ export async function GET(
         id: m.id,
         content: m.content,
         senderId: m.senderId,
-        sender: m.sender,
+        sender: {
+          ...m.sender,
+          avatarUrl: toCompactAvatarUrl(m.sender.id, m.sender.avatarUrl),
+        },
         createdAt: m.createdAt.toISOString(),
       })),
     })
